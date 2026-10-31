@@ -1,5 +1,8 @@
 import { db, type SyncBridgeDatabase } from './db.js';
-import { isSimulatedOffline } from './connectivity.js';
+import { tickClock } from './hlcClock.js';
+import { CrdtService } from './crdtService.js';
+import { ORSetService } from './orsetService.js';
+import { isSimulatedOffline, subscribeOfflineSimulation } from './connectivity.js';
 import type {
   PullChangesResponseData,
   BootstrapResponseData,
@@ -36,6 +39,8 @@ export class SyncEngine {
   private periodicTimer: ReturnType<typeof setInterval> | null = null;
   private retryBackoffMs: number = 5000;
   private maxBackoffMs: number = 60000;
+  private stopSimulationListener?: () => void;
+  private onlineHandler?: () => void;
 
   // Session cumulative telemetry counters
   private stats = {
@@ -71,6 +76,7 @@ export class SyncEngine {
       if (!response.ok) throw new Error(`Recovery failed (HTTP ${response.status}). Local records retained.`);
       const body: { data: BootstrapResponseData } = await response.json();
       const { patients, observations, watermarkCursor } = body.data;
+      if (body.data.serverHlc) await tickClock(this.database, body.data.serverHlc);
       let restoredPatients = 0;
       let restoredObservations = 0;
       await this.database.transaction('rw', [this.database.patients, this.database.observations, this.database.pendingOperations, this.database.syncMetadata], async () => {
@@ -97,6 +103,17 @@ export class SyncEngine {
       this.isSyncing = false;
       this.notify();
     }
+  }
+
+  /** The two community features share normal manual, periodic and reconnect sync. */
+  private async syncCrdtState(): Promise<void> {
+    const counters = new Set(['community_outreach_visits', ...await this.database.crdtCounters.toCollection().primaryKeys()]);
+    const sets = new Set(['community_campaign_tags', ...await this.database.crdtSets.toCollection().primaryKeys()]);
+    for (const id of counters) {
+      const result = await CrdtService.syncCounter(id, this.apiBaseUrl, this.database, this.clinicId);
+      if (!result.success) throw new Error('Community counter sync failed. Local state retained for retry.');
+    }
+    for (const id of sets) await ORSetService.sync(id, this.apiBaseUrl, this.database, this.clinicId);
   }
 
   /**
@@ -193,6 +210,7 @@ export class SyncEngine {
       // STEP 2: PULL PHASE (Download delta changes)
       // ----------------------------------------------------
       pulledCount = await this.pullRemoteChanges();
+      await this.syncCrdtState();
 
       this.lastSyncedAt = new Date().toISOString();
       await this.database.syncMetadata.put({
@@ -314,6 +332,7 @@ export class SyncEngine {
 
         const body: { success: boolean; data: PushOperationResultData } = responseJson;
         const result = body.data;
+        if (result.serverHlc) await tickClock(this.database, result.serverHlc);
 
         // CASE 1: APPLIED or DUPLICATE -> Acknowledged!
         if (result.status === 'applied' || result.status === 'duplicate') {
@@ -508,6 +527,7 @@ export class SyncEngine {
 
     const body: { success: boolean; data: PullChangesResponseData } = JSON.parse(rawResponseText);
     const { changes, nextCursor, hasMore } = body.data;
+    if (body.data.serverHlc) await tickClock(this.database, body.data.serverHlc);
 
     await telemetryService.recordEvent({
       eventId: `tel_pull_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -599,32 +619,34 @@ export class SyncEngine {
    */
   startPeriodicSync(intervalMs: number = 30000): void {
     if (this.periodicTimer) return;
-
-    this.periodicTimer = setInterval(() => {
-      if (typeof navigator !== 'undefined' && navigator.onLine && !isSimulatedOffline() && !this.isSyncing) {
-        this.triggerSync().catch((err) => {
-          console.warn('Periodic sync retry scheduled after error:', err?.message);
-        });
-      }
-    }, intervalMs);
-
-    // Also trigger on window online event
-    if (typeof window !== 'undefined') {
-      window.addEventListener('online', () => {
-        if (!isSimulatedOffline()) {
-          console.log('🌐 Network online detected; triggering sync attempt.');
-          this.triggerSync().catch(() => {});
+    const schedule = (delay: number) => {
+      if (this.periodicTimer) clearTimeout(this.periodicTimer);
+      this.periodicTimer = setTimeout(async () => {
+        if (isSimulatedOffline() || (typeof navigator !== 'undefined' && navigator.onLine === false) || this.isSyncing) {
+          schedule(intervalMs);
+          return;
         }
-      });
+        const result = await this.triggerSync();
+        if (this.periodicTimer) schedule(result.success ? intervalMs : this.retryBackoffMs);
+      }, delay);
+    };
+    schedule(intervalMs);
+    this.stopSimulationListener = subscribeOfflineSimulation(offline => { if (!offline) schedule(0); });
+    if (typeof window !== 'undefined') {
+      this.onlineHandler = () => { if (!isSimulatedOffline()) schedule(0); };
+      window.addEventListener('online', this.onlineHandler);
     }
   }
 
   stopPeriodicSync(): void {
-    if (this.periodicTimer) {
-      clearInterval(this.periodicTimer);
-      this.periodicTimer = null;
-    }
+    if (this.periodicTimer) clearTimeout(this.periodicTimer);
+    this.periodicTimer = null;
+    this.stopSimulationListener?.();
+    this.stopSimulationListener = undefined;
+    if (this.onlineHandler && typeof window !== 'undefined') window.removeEventListener('online', this.onlineHandler);
+    this.onlineHandler = undefined;
   }
+
 }
 
 // Export singleton instance

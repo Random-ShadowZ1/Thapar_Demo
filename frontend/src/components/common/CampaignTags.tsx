@@ -17,7 +17,7 @@ export const CampaignTags: React.FC = () => {
       if (!element.trim()) return;
       await ORSetService.change(setId, element.trim(), action);
       if (action === 'add') setInput('');
-      setMessage('Saved on this device. Merge tags to share with other devices.');
+      setMessage('Saved on this device. Normal sync shares tags automatically; Merge tags sends them now.');
     } catch (error) { setMessage(String(error)); }
   };
   const sync = async () => {
@@ -28,7 +28,7 @@ export const CampaignTags: React.FC = () => {
   };
   return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">Add-wins OR-Set CRDT</p><h3 className="mt-1 flex items-center gap-2 font-semibold text-slate-900"><Tags className="h-5 w-5 text-emerald-600" />Community campaign tags</h3><p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">Add or remove campaign labels offline. A removal only removes additions this device has seen. A concurrent new addition survives. These labels are separate from patient records.</p></div>
+      <div><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">OR-Set CRDT · Saved community data</p><h3 className="mt-1 flex items-center gap-2 font-semibold text-slate-900"><Tags className="h-5 w-5 text-emerald-600" />Campaign labels</h3><p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">Use labels such as School camp or Village outreach. Add and remove them offline; sync shares changes with other devices. A new concurrent addition survives an older removal. These labels do not edit patient allergies.</p></div>
       <button onClick={sync} disabled={busy} className="flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><GitMerge className="h-4 w-4" />{busy ? 'Merging…' : 'Merge tags'}</button>
     </div>
     <form onSubmit={event => { event.preventDefault(); void change(input, 'add'); }} className="flex gap-2">

@@ -8,6 +8,7 @@ export interface SyncReceiptDocument extends Document {
   entityType: SyncEntityType;
   entityId: string;
   kind: SyncOperationKind;
+  hlc?: import('@syncbridge/shared').HLCTimestamp;
   payloadHash: string; // Serialized JSON or hash of the operation changes
   status: 'applied' | 'duplicate' | 'conflict' | 'rejected';
   serverRevision?: number;
@@ -49,6 +50,7 @@ const SyncReceiptSchema = new Schema<SyncReceiptDocument>(
       type: String,
       required: true,
     },
+    hlc: { type: Schema.Types.Mixed },
     payloadHash: {
       type: String,
       required: true,

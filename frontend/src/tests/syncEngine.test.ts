@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import dotenv from 'dotenv';
 import 'fake-indexeddb/auto';
 import { SyncBridgeDatabase } from '../offline/db.js';
+import { patientEditPatch } from '../offline/patientEdit.js';
 import { SyncEngine } from '../offline/syncEngine.js';
 import type { LocalPatient, PendingOperation } from '../offline/types.js';
 
@@ -174,7 +175,7 @@ test('Phase 3: Multi-Worker Bidirectional Replication, Delta Pull, and Isolation
   });
 
   // 4. Case A: Independent edits to different fields are preserved and converged
-  await t.test('4. Case A: Worker A edits phone and Worker B edits address offline -> both preserved', async () => {
+  await t.test('4. Case A: Worker A edits phone and Worker B edits village through full form offline -> both preserved', async () => {
     // Worker A updates phone offline based on revision 1
     const opPhoneA: PendingOperation = {
       operationId: `op-rep-phone-${crypto.randomUUID()}`,
@@ -193,7 +194,8 @@ test('Phase 3: Multi-Worker Bidirectional Replication, Delta Pull, and Isolation
       await dbWorkerA.pendingOperations.put(opPhoneA);
     });
 
-    // Worker B updates address offline based on revision 1
+    const patientSnapshotB = (await dbWorkerB.patients.get(testPatientId))!;
+    // The real edit modal submits a full form; derive only its village change.
     const opAddressB: PendingOperation = {
       operationId: `op-rep-addr-${crypto.randomUUID()}`,
       deviceId: 'device-worker-b',
@@ -202,12 +204,12 @@ test('Phase 3: Multi-Worker Bidirectional Replication, Delta Pull, and Isolation
       entityType: 'patient',
       kind: 'PATIENT_UPDATE',
       baseRevision: 1,
-      changes: { address: 'Tower 4, Apt 801' },
+      changes: patientEditPatch(patientSnapshotB, { fullName: patientSnapshotB.fullName, phone: patientSnapshotB.phone, village: 'Independent Village', address: patientSnapshotB.address, medicalNotes: patientSnapshotB.medicalNotes, riskTag: patientSnapshotB.riskTag, bloodGroup: patientSnapshotB.bloodGroup }),
       createdAtClient: new Date().toISOString(),
       status: 'pending',
     };
     await dbWorkerB.transaction('rw', [dbWorkerB.patients, dbWorkerB.pendingOperations], async () => {
-      await dbWorkerB.patients.update(testPatientId, { address: 'Tower 4, Apt 801', syncStatus: 'pending' });
+      await dbWorkerB.patients.update(testPatientId, { village: 'Independent Village', syncStatus: 'pending' });
       await dbWorkerB.pendingOperations.put(opAddressB);
     });
 
@@ -230,10 +232,10 @@ test('Phase 3: Multi-Worker Bidirectional Replication, Delta Pull, and Isolation
     const finalB = await dbWorkerB.patients.get(testPatientId);
 
     assert.strictEqual(finalA?.phone, '0000000123');
-    assert.strictEqual(finalA?.address, 'Tower 4, Apt 801');
+    assert.strictEqual(finalA?.village, 'Independent Village');
 
     assert.strictEqual(finalB?.phone, '0000000123');
-    assert.strictEqual(finalB?.address, 'Tower 4, Apt 801');
+    assert.strictEqual(finalB?.village, 'Independent Village');
     console.log('✅ 4. Case A: Non-overlapping field edits cleanly converged across both workers');
   });
 
@@ -346,5 +348,40 @@ test('Phase 3: Multi-Worker Bidirectional Replication, Delta Pull, and Isolation
     );
     console.log('✅ 6. Test 7: Unsynchronized local edits were protected during remote pull');
   });
+  await t.test('Normal sync automatically converges community counters and campaign tags across devices', async () => {
+    const { ORSet } = await import('@syncbridge/shared');
+    const { CounterModel } = await import('../../../backend/src/modules/crdt/counter.model.js');
+    const { ORSetModel } = await import('../../../backend/src/modules/crdt/orset.routes.js');
+    const isolatedClinic = `auto-crdt-${crypto.randomUUID()}`;
+    const first = new SyncBridgeDatabase(`auto-a-${crypto.randomUUID()}`);
+    const second = new SyncBridgeDatabase(`auto-b-${crypto.randomUUID()}`);
+    try {
+      await CounterModel.init(); await ORSetModel.init();
+      await first.crdtCounters.put({ counterId: 'community_outreach_visits', counts: { first: 4 }, updatedAt: new Date().toISOString() });
+      await second.crdtCounters.put({ counterId: 'community_outreach_visits', counts: { second: 3 }, updatedAt: new Date().toISOString() });
+      const firstTags = new ORSet<string>('first'); firstTags.add('School outreach');
+      const secondTags = new ORSet<string>('second'); secondTags.add('Village outreach');
+      await first.crdtSets.put({ setId: 'community_campaign_tags', state: firstTags.getState(), updatedAt: new Date().toISOString() });
+      await second.crdtSets.put({ setId: 'community_campaign_tags', state: secondTags.getState(), updatedAt: new Date().toISOString() });
+      const firstEngine = new SyncEngine(first, apiUrl, isolatedClinic);
+      const secondEngine = new SyncEngine(second, apiUrl, isolatedClinic);
+      for (const engine of [firstEngine, secondEngine, firstEngine]) {
+        const result = await engine.triggerSync();
+        assert.ok(result.success, result.error);
+      }
+      for (const database of [first, second]) {
+        const counts = (await database.crdtCounters.get('community_outreach_visits'))!.counts;
+        assert.equal(Object.values(counts).reduce((sum, count) => sum + count, 0), 7);
+        const tags = (await database.crdtSets.get('community_campaign_tags'))!.state;
+        assert.deepEqual(new ORSet('viewer', tags).read().sort(), ['School outreach', 'Village outreach']);
+        assert.ok(await database.syncMetadata.get('hlcCheckpoint'));
+      }
+    } finally {
+      await CounterModel.deleteMany({ clinicId: isolatedClinic });
+      await ORSetModel.deleteMany({ clinicId: isolatedClinic });
+      await first.delete(); await second.delete();
+    }
+  });
+
 });
 

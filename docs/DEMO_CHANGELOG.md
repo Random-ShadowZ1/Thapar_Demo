@@ -1,3 +1,5 @@
+> Update: see [real sync integration, 1 November](LIVE_SYNC_INTEGRATION.md) for automatic CRDT sync and persisted client HLC exchange. Manual-only descriptions below are historical.
+
 # Demo improvements and verified scope — 31 October 2026
 
 This report supersedes broad readiness claims in the earlier project audit for the work below. Existing user edits were preserved; no commit or push was made.

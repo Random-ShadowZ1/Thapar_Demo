@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { HybridLogicalClock } from '@syncbridge/shared';
+import crypto from 'node:crypto';
 import { SyncService } from './sync.service.js';
 import { getDatabaseStatus } from '../../config/db.js';
 import { env } from '../../config/env.js';
@@ -14,6 +16,7 @@ import type {
 
 export const syncRouter = Router();
 const syncService = new SyncService();
+const serverClock = new HybridLogicalClock(`server-${crypto.randomUUID()}`);
 
 const pushOperationSchema = z.object({
   operation: z.object({
@@ -29,6 +32,11 @@ const pushOperationSchema = z.object({
       'OBSERVATION_CREATE',
       'OBSERVATION_ADD',
     ]),
+    hlc: z.object({
+      wallTimeMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+      logicalCounter: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+      replicaId: z.string().min(1).max(200),
+    }).optional(),
     baseRevision: z.number().int().nonnegative(),
     changes: z.record(z.unknown()),
     createdAtClient: z.string().optional(),
@@ -64,7 +72,7 @@ syncRouter.get(
       const data = await syncService.getBootstrapData(clinicId);
       res.status(200).json({
         success: true,
-        data,
+        data: { ...data, serverHlc: serverClock.now() },
       });
     } catch (err: any) {
       console.error('Error fetching bootstrap dataset:', err);
@@ -128,6 +136,7 @@ syncRouter.post(
     };
 
     try {
+      if (operation.hlc) serverClock.update(operation.hlc);
       const result = await syncService.processPushOperation(operation);
 
       if (!result.success && result.error) {
@@ -143,7 +152,7 @@ syncRouter.post(
 
       res.status(result.statusCode).json({
         success: true,
-        data: result.data!,
+        data: { ...result.data!, serverHlc: serverClock.now() },
       });
     } catch (err: any) {
       console.error('Sync push execution error:', err);
@@ -188,7 +197,7 @@ syncRouter.get(
       const data = await syncService.pullChanges(clinicId, cursor, limit);
       res.status(200).json({
         success: true,
-        data,
+        data: { ...data, serverHlc: serverClock.now() },
       });
     } catch (err: any) {
       console.error('Sync pull execution error:', err);

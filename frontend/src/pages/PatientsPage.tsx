@@ -6,8 +6,6 @@ import {
   Edit2,
   Trash2,
   X,
-  AlertCircle,
-  Database,
   Phone,
   MapPin,
   Calendar,
@@ -15,6 +13,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { patientEditPatch } from '../offline/patientEdit.js';
 import { db } from '../offline/db.js';
 import {
   createPatient,
@@ -151,7 +150,7 @@ export const PatientsPage: React.FC = () => {
     if (!selectedPatient) return;
 
     try {
-      await updatePatient(selectedPatient.patientId, editForm);
+      await updatePatient(selectedPatient.patientId, patientEditPatch(selectedPatient, editForm), { baseRevision: selectedPatient.revision });
       setIsEditModalOpen(false);
       setSelectedPatient(null);
     } catch (err) {
@@ -181,7 +180,7 @@ export const PatientsPage: React.FC = () => {
         <div>
           <h2 className="text-2xl font-semibold tracking-tight text-[#24332F]">Patients Registry</h2>
           <p className="text-xs text-[#69756F] mt-1">
-            Local Dexie IndexedDB CRUD · Atomic transactions stage mutations directly into Outbox
+            Community Health Records Directory · Saved on this device, synced when connected
           </p>
         </div>
 
@@ -273,7 +272,7 @@ export const PatientsPage: React.FC = () => {
                       }`}
                     >
                       <td className="py-3.5 px-4 font-mono text-xs font-medium text-slate-600">
-                        {patient.referenceCode}
+                        <span className="block max-w-28 truncate" title={patient.referenceCode}>{patient.referenceCode}</span>
                         {isDeleted && (
                           <span className="ml-2 text-[10px] uppercase font-bold text-rose-600 bg-rose-100 px-1.5 py-0.5 rounded">
                             Tombstoned
@@ -518,12 +517,7 @@ export const PatientsPage: React.FC = () => {
                 />
               </div>
 
-              <div className="p-3 bg-emerald-50 rounded-lg border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
-                <Database className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-                <span>
-                  <strong>Atomic Transaction:</strong> Commits new patient record and appends a <code>PATIENT_CREATE</code> mutation to the outbox queue in a single IndexedDB transaction.
-                </span>
-              </div>
+
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button
@@ -630,12 +624,7 @@ export const PatientsPage: React.FC = () => {
                 />
               </div>
 
-              <div className="p-3 bg-amber-50 rounded-lg border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-                <span>
-                  <strong>Atomic Transaction:</strong> Commits updates to patient and queues a <code>PATIENT_UPDATE</code> operation retaining base revision <code>{selectedPatient.revision}</code>.
-                </span>
-              </div>
+
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button
@@ -669,7 +658,7 @@ export const PatientsPage: React.FC = () => {
               Are you sure you want to delete patient <strong>{patientToDelete.fullName}</strong> ({patientToDelete.referenceCode})?
             </p>
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-600 mb-4">
-              This executes an atomic <code>PATIENT_DELETE</code> tombstone in local IndexedDB. The record will be hidden from the active registry and queued in the Outbox.
+              This patient record will be safely archived and queued for cloud synchronization.
             </div>
             <div className="flex items-center justify-end gap-3">
               <button

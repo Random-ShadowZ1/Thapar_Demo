@@ -8,7 +8,6 @@ import {
   FileText,
   Calendar,
   X,
-  Database,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/db.js';
@@ -346,12 +345,7 @@ export const ObservationsPage: React.FC = () => {
                 />
               </div>
 
-              <div className="p-3 bg-emerald-50 rounded-lg border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
-                <Database className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-                <span>
-                  <strong>Atomic Transaction:</strong> Appends observation and queues an immutable <code>OBSERVATION_ADD</code> operation in the local outbox.
-                </span>
-              </div>
+
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button

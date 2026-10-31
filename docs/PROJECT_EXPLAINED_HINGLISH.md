@@ -1,6 +1,8 @@
+> For the short, current presentation use [DEMO_REHEARSAL_HINGLISH.md](DEMO_REHEARSAL_HINGLISH.md). The Metrics page now shows a dated real reliability report rather than running simplified browser concept simulations.
+
 # RelayNova: Hinglish pitch, algorithms aur demo guide
 
-31 October 2026. Yeh guide actual source code aur is change ke checks par based hai. Purane audit ke benchmark numbers ko current measurement mat samajhna.
+Updated 1 November 2026. Yeh guide actual source code aur is change ke checks par based hai. Purane audit ke benchmark numbers ko current measurement mat samajhna.
 
 ## 1. Problem statement ko simple words mein bolo
 
@@ -63,7 +65,7 @@ Where: shared/src/crdt/gcounter.ts, frontend/src/offline/crdtService.ts, backend
 
 Is update mein: local read/increment/write transaction mein hai; HTTP response aane par latest local state dobara merge hoti hai; server optimistic version checks + retry concurrent saves ko protect karte hain. Correct CRDT algebra ke saath correct persistence bhi zaroori hai.
 
-Sync Lab mein +1 / +5 local visits, phir Synchronize Counter. This is a dedicated manual merge, top-bar patient Sync now se separate. Offline mein increments retained rehte hain; reconnect ke baad counter merge click karo.
+Sync Lab mein +1 / +5 actual persisted local visits hain. Normal Sync now, 30-second periodic sync aur reconnect ab counter aur campaign tags bhi merge karte hain. Dedicated merge buttons immediate extra controls hain. App open honi chahiye; closed-browser background delivery implemented nahi hai.
 
 ### OR-Set: campaign tags ka example
 
@@ -105,7 +107,7 @@ Hybrid Logical Clock = physical-ish wall time + logical counter + replica ID. Sa
 
 Causal property: agar A happened-before B, toh timestamp(A) < timestamp(B). Converse true nahi: timestamp bada hone se prove nahi hota ki event causally depended on other event. HLC alone concurrency detector nahi hai, aur timestamps alone medical merge rule nahi hain.
 
-shared/src/hlc.ts actual algorithm. repository operations pe hlc attach hota hai. Sync Lab ka skew simulator alag demonstration clock hai; slider real operating-system clock nahi badalta. Current local clock object process memory mein hai; durable cross-reload clock checkpointing implemented claim mat karna.
+shared/src/hlc.ts actual algorithm. Real repository operations persistent tickClock() se timestamps leti hain. IndexedDB syncMetadata.hlcCheckpoint transaction mein advance hota hai, including reload/backward clocks and concurrent tabs. Push schema hlc preserve karta hai; backend incoming HLC observe karke receipt mein save karta hai. Push/pull/bootstrap response serverHlc device receive karke apna durable clock advance karta hai. Sync Lab ka skew simulator alag demonstration clock hai; slider actual data clock/OS clock nahi badalta. Server clock currently single-process memory mein hai; durable server restart and multi-instance causal-clock coordination remain hardening tasks.
 
 Demo: generate event; clock -10 minutes; generate again; logical counter inspect karo.
 
@@ -137,7 +139,7 @@ Database transaction alag term hai: local patient write + outbox write dono comm
 
 Delta sync clarification: patient/observation change log incremental hai. G-Counter / OR-Set demo full CRDT state exchange karte hain; unhe delta-state CRDT implementation mat bolo.
 
-Device-loss boundary: server ko jo unsent local operation kabhi mili hi nahi, destroyed device se server restore nahi kar sakta. Recovery covers synchronized state; unsynced data needs separate encrypted backup strategy. Bootstrap method ab app mein bhi exposed hai; queued local entities protected hain, clean-device records aur cursor transaction mein commit hote hain. Queue ho toh old cursor retain hota hai so skipped dirty records later delta replay se reconcile ho sakein. Current bootstrap mein CRDT stores restore hona bhi claim mat karo; their dedicated merge flows separate hain.
+Device-loss boundary: server ko jo unsent local operation kabhi mili hi nahi, destroyed device se server restore nahi kar sakta. Recovery covers synchronized state; unsynced data needs separate encrypted backup strategy. Bootstrap method ab app mein bhi exposed hai; queued local entities protected hain, clean-device records aur cursor transaction mein commit hote hain. Queue ho toh old cursor retain hota hai so skipped dirty records later delta replay se reconcile ho sakein. Current bootstrap mein CRDT stores restore hona bhi claim mat karo; normal sync after bootstrap known community CRDT resources bhi fetch karegi. Arbitrary server-only CRDT IDs ki discovery/list API abhi nahi hai.
 
 ## 9. IndexedDB dekhna: bina coding ke
 
@@ -214,7 +216,7 @@ Demo authentication only; no enforced production JWT/RBAC/tenant isolation. Not 
 2. Try offline → create a fictional patient. Device & storage inspector mein record+queue. Refresh and show persistence (app shell still available hona chahiye).
 3. Go online → Sync now. Queue drains after ack. Device & storage → Download synced records replacement-device recovery demonstrate karta hai. Actual current network/server state show karo.
 4. Two browser profiles: Sync Lab G-Counter A +4 (four clicks), B +3, merge A/B/A. Existing total se +7 expectation use karo, zero assume mat karo.
-5. Campaign tag OR-Set add/remove concurrency as explained above. Manual merge each side.
+5. Campaign tag OR-Set add/remove concurrency as explained above. Normal Sync now bhi dono CRDTs merge karta hai; lab buttons immediate merge options hain.
 6. HLC backward skew and logical counter.
 7. Same patient same field different values via two profiles → first sync accepted; second conflict → Conflict review. Different fields case alag demonstrate karo.
 8. Metrics → verification runner → current passes/sample counts; historical numbers recite mat karo.
@@ -243,6 +245,10 @@ Q: OR-Set removes always win? A: No, observed removals plus add-wins for unseen 
 - Dexie / IndexedDB: https://dexie.org/docs
 - MongoDB document data modeling: https://www.mongodb.com/docs/manual/data-modeling/
 - OT original paper: Ellis and Gibbs, “Concurrency control in groupware systems”, 1989. Local code does not implement OT.
+
+## Latest integration status
+
+See LIVE_SYNC_INTEGRATION.md for the 1 November changes: real HLC request/response propagation, durable client checkpoint, automatic CRDT sync, active retry backoff and conservative bootstrap watermark.
 
 ## Verification for this change
 

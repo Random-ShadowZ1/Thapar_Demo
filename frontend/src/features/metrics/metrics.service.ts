@@ -28,7 +28,7 @@ export class MetricsService {
   async getMetricsReport(): Promise<CompleteMetricsReport> {
     // 1. Fetch raw telemetry events and test executions
     const telemetryEvents = await this.database.telemetryEvents.toArray();
-    const testExecutions = await this.database.testExecutions.toArray();
+    const testExecutions = (await this.database.testExecutions.toArray()).filter(record => !record.testRunId.startsWith('run_'));
     const pendingOps = await this.database.pendingOperations.toArray();
     const allConflicts = await this.database.conflicts.toArray();
     const cursorRecord = await this.database.syncMetadata.get('watermarkCursor');

@@ -7,10 +7,7 @@ import {
   RotateCcw,
   Play,
   RotateCw,
-  RefreshCw,
   Trash2,
-  CheckCircle2,
-  XCircle,
   Clock,
   Activity,
 } from 'lucide-react';
@@ -18,53 +15,23 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/db.js';
 import { metricsService } from '../features/metrics/metrics.service.js';
 import { telemetryService } from '../features/metrics/telemetry.service.js';
-import { verificationRunner } from '../features/metrics/verificationRunner.js';
+import savedReport from '../../../docs/demo/RELIABILITY_TEST_RESULTS.json';
 import { triggerSyncNow } from '../offline/repository.js';
 
 export const MetricsPage: React.FC = () => {
-  const [isRunningSuite, setIsRunningSuite] = useState(false);
-  const [suiteStatus, setSuiteStatus] = useState<string | null>(null);
+  const [showReport, setShowReport] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
   // Live subscription to aggregated metrics report
   const report = useLiveQuery(() => metricsService.getMetricsReport(), []);
 
-  // Live subscription to recent test scenario executions
-  const recentExecutions = useLiveQuery(
-    () => db.testExecutions.reverse().limit(8).toArray(),
-    []
-  ) || [];
+  const recentExecutions = savedReport.scenarios.filter(scenario => ['idempotency_sequential_replay', 'idempotency_lost_ack_recovery', 'resumable_pull_cursor_recovery', 'device_loss_bootstrap_recovery', 'conflict_case_a_disjoint_merge', 'conflict_case_b_same_field_collision'].includes(scenario.scenarioId)).map((scenario, index) => ({ ...scenario, id: index + 1, executionId: `${savedReport.testRunId}:${scenario.scenarioId}` }));
 
   // Live subscription to raw telemetry events
   const recentEvents = useLiveQuery(
     () => db.telemetryEvents.reverse().limit(12).toArray(),
     []
   ) || [];
-
-  const handleRunVerificationSuite = async () => {
-    if (isRunningSuite) return;
-    setIsRunningSuite(true);
-    setSuiteStatus('Initializing system verification test matrix...');
-
-    const unsubscribe = verificationRunner.subscribe((progress) => {
-      if (progress.currentScenario) {
-        setSuiteStatus(`Running: ${progress.currentScenario} (${progress.completedCount + 1}/${progress.totalCount})`);
-      }
-    });
-
-    try {
-      const summary = await verificationRunner.runAllScenarios();
-      setSuiteStatus(
-        `Suite completed: ${summary.passed}/${summary.total} scenarios verified successfully (Run ID: ${summary.runId.slice(-6)})`
-      );
-    } catch (err: any) {
-      setSuiteStatus(`Verification suite error: ${err.message}`);
-    } finally {
-      unsubscribe();
-      setIsRunningSuite(false);
-      setTimeout(() => setSuiteStatus(null), 8000);
-    }
-  };
 
   const handleManualSync = async () => {
     if (isSyncing) return;
@@ -85,10 +52,21 @@ export const MetricsPage: React.FC = () => {
   };
 
   const opAccounting = report?.operationAccounting;
-  const pushLatency = report?.pushLatency;
+  const pushLatency = report?.fullSyncLatency;
   const bytesStats = report?.bytesPerSync;
-  const conflictStats = report?.conflictCorrectness;
-  const recoveryStats = report?.recoveryStats;
+  const conflictCases = savedReport.scenarios.filter(scenario => scenario.category === 'conflict');
+  const recoveredCases = savedReport.scenarios.filter(scenario => scenario.scenarioId === 'resumable_pull_cursor_recovery');
+  const conflictStats = {
+    totalExecuted: conflictCases.length, passed: conflictCases.filter(item => item.passed).length,
+    failed: conflictCases.filter(item => !item.passed).length,
+    correctnessRate: conflictCases.length ? conflictCases.filter(item => item.passed).length / conflictCases.length * 100 : null,
+    latestRunId: savedReport.testRunId,
+  };
+  const recoveryStats = {
+    totalInterrupted: recoveredCases.length, successfulRecoveries: recoveredCases.filter(item => item.passed).length,
+    recoveryRate: recoveredCases.length ? recoveredCases.filter(item => item.passed).length / recoveredCases.length * 100 : null,
+    latestCursor: report?.recoveryStats.latestCursor,
+  };
   const secondary = report?.secondaryDiagnostics;
 
   return (
@@ -100,22 +78,18 @@ export const MetricsPage: React.FC = () => {
             Engine Verification & Quality Metrics
           </h2>
           <p className="text-xs text-[#69756F] mt-1">
-            Empirical sync telemetry · Monotonic microsecond timers · Real-time operational verification
+            Live device measurements · Separately dated automated reliability report
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={handleRunVerificationSuite}
-            disabled={isRunningSuite}
+            onClick={() => setShowReport(value => !value)}
+            aria-expanded={showReport}
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"
           >
-            {isRunningSuite ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Play className="w-3.5 h-3.5" />
-            )}
-            {isRunningSuite ? 'Executing Test Matrix...' : 'Run In-Browser Verification'}
+            <Play className="w-3.5 h-3.5" />
+            {showReport ? 'Hide reliability report' : 'View reliability report'}
           </button>
 
           <button
@@ -138,13 +112,9 @@ export const MetricsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Progress / Status Alert */}
-      {suiteStatus && (
-        <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{suiteStatus}</span>
-        </div>
-      )}
+      <p className="rounded-lg border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-600">
+        The first three cards measure this device. Conflict and recovery results come from a saved automated test run: <strong>{savedReport.passed}/{savedReport.totalScenarios} passed</strong>, {new Date(savedReport.timestamp).toLocaleString()}. Viewing this report does not run new tests or interrupt your records.
+      </p>
 
       {/* Secondary Diagnostics Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -242,7 +212,7 @@ export const MetricsPage: React.FC = () => {
           <div>
             <div className="flex items-center justify-between text-slate-500 mb-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                2. Round-Trip Sync Latency
+                2. Sync attempt duration
               </span>
               <Zap className="w-4 h-4 text-amber-500" />
             </div>
@@ -258,11 +228,11 @@ export const MetricsPage: React.FC = () => {
             </div>
 
             <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 mb-3">
-              Target: &lt; 500ms median over 3G
+              Measured on this device and connection
             </span>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Monotonic performance.now() elapsed duration for push operation acknowledgment from Express/MongoDB.
+              Elapsed time for a sync attempt, including patient changes and community data.
             </p>
           </div>
 
@@ -274,7 +244,7 @@ export const MetricsPage: React.FC = () => {
               <div>Max: {pushLatency?.max !== null && pushLatency?.max !== undefined ? `${pushLatency.max} ms` : '—'}</div>
             </div>
             <div className="pt-1 text-[10px] text-slate-400">
-              <strong>Samples:</strong> {pushLatency?.count ?? 0} measured HTTP requests
+              <strong>Samples:</strong> {pushLatency?.count ?? 0} recorded sync attempts
             </div>
           </div>
         </div>
@@ -300,7 +270,7 @@ export const MetricsPage: React.FC = () => {
             </div>
 
             <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200 mb-3">
-              Target: &lt; 2 KB per delta page
+              JSON payload estimate
             </span>
 
             <p className="text-xs text-slate-600 leading-relaxed">
@@ -348,7 +318,7 @@ export const MetricsPage: React.FC = () => {
             </span>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Empirical verification pass rate across disjoint merges, same-field conflicts, delete-vs-edits, and idempotent replays.
+              Pass rate for conflict scenarios in the dated automated report above.
             </p>
           </div>
 
@@ -388,7 +358,7 @@ export const MetricsPage: React.FC = () => {
             </span>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Validates that network drops mid-stream resume exactly from the last committed change-log sequence cursor without data duplication.
+              Result of the saved interrupted-download test. The cursor below belongs to this device, separately from that test.
             </p>
           </div>
 
@@ -405,80 +375,32 @@ export const MetricsPage: React.FC = () => {
       </div>
 
       {/* Verified Scenario Test Matrix Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+      {showReport && <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Activity className="w-4 h-4 text-emerald-600" />
-              Empirically Executed Verification Scenarios
+              Saved automated reliability scenarios
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Results recorded from in-browser benchmark runs and automated integration tests
+              Actual test output from the dated report above; these are not live browser simulations.
             </p>
           </div>
           <span className="text-xs font-mono text-slate-400">
-            {recentExecutions.length} recorded runs
+            {recentExecutions.length} scenarios
           </span>
         </div>
 
-        {recentExecutions.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 text-xs">
-            No test executions recorded in this session. Click &quot;Run In-Browser Verification&quot; above to run the automated verification scenarios.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
-                <tr>
-                  <th className="py-2.5 px-4 font-semibold">Scenario</th>
-                  <th className="py-2.5 px-4 font-semibold">Category</th>
-                  <th className="py-2.5 px-4 font-semibold">Expected Outcome</th>
-                  <th className="py-2.5 px-4 font-semibold">Actual Outcome</th>
-                  <th className="py-2.5 px-4 font-semibold">Duration</th>
-                  <th className="py-2.5 px-4 font-semibold text-right">Result</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {recentExecutions.map((exec) => (
-                  <tr key={exec.id || exec.executionId} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-2.5 px-4 font-medium text-slate-900">
-                      {exec.scenarioName}
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <span className="capitalize px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">
-                        {exec.category}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-4 text-slate-500 max-w-xs truncate" title={exec.expectedOutcome}>
-                      {exec.expectedOutcome}
-                    </td>
-                    <td className="py-2.5 px-4 text-slate-700 max-w-xs truncate" title={exec.actualOutcome}>
-                      {exec.actualOutcome}
-                    </td>
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-slate-600">
-                      {exec.durationMs} ms
-                    </td>
-                    <td className="py-2.5 px-4 text-right">
-                      {exec.passed ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                          PASS
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                          <XCircle className="w-3 h-3 text-rose-600" />
-                          FAIL
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        <div className="grid gap-3 p-4 md:grid-cols-2">
+          {recentExecutions.map(item => <article key={item.executionId} className="rounded-lg border border-slate-200 p-3">
+            <div className="flex items-start justify-between gap-3"><h4 className="text-xs font-semibold text-slate-900">{item.scenarioName}</h4><span className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-bold ${item.passed ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{item.passed ? 'PASS' : 'FAIL'}</span></div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-500">{item.expectedOutcome}</p>
+            <p className="mt-2 text-xs leading-relaxed text-slate-700">{item.actualOutcome}</p>
+          </article>)}
+        </div>
+      </div>}
 
+      <details className="space-y-3"><summary className="cursor-pointer text-xs font-medium text-slate-500">Technical telemetry (optional)</summary>
       {/* Raw Telemetry Event Stream Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
@@ -553,6 +475,7 @@ export const MetricsPage: React.FC = () => {
           </div>
         )}
       </div>
+      </details>
     </div>
   );
 };

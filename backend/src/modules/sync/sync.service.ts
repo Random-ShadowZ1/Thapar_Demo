@@ -172,7 +172,7 @@ export class SyncService {
     const newPatient = new PatientModel({
       patientId: entityId,
       clinicId,
-      referenceCode: changes.referenceCode || `CL-0${Math.floor(100 + Math.random() * 900)}`,
+      referenceCode: changes.referenceCode || `CL-${entityId}`,
       fullName: changes.fullName,
       dateOfBirth: changes.dateOfBirth,
       gender: changes.gender || 'undisclosed',
@@ -217,6 +217,7 @@ export class SyncService {
       entityId,
       kind: 'PATIENT_CREATE',
       payloadHash,
+      hlc: operation.hlc,
       status: 'applied',
       serverRevision: initialRevision,
       resultRecord: formattedPatient,
@@ -289,6 +290,7 @@ export class SyncService {
         entityId,
         kind: 'PATIENT_UPDATE',
         payloadHash,
+        hlc: operation.hlc,
         status: 'conflict',
         conflictId,
         serverRevision: patient.revision,
@@ -359,6 +361,7 @@ export class SyncService {
       entityId,
       kind: 'PATIENT_UPDATE',
       payloadHash,
+      hlc: operation.hlc,
       status: 'applied',
       serverRevision: finalRevision,
       resultRecord: formattedPatient,
@@ -410,6 +413,7 @@ export class SyncService {
         entityId,
         kind: 'PATIENT_DELETE',
         payloadHash,
+        hlc: operation.hlc,
         status: 'applied',
         serverRevision: patient.revision,
         resultRecord: formattedPatient,
@@ -458,6 +462,7 @@ export class SyncService {
         entityId,
         kind: 'PATIENT_DELETE',
         payloadHash,
+        hlc: operation.hlc,
         status: 'conflict',
         conflictId,
         serverRevision: patient.revision,
@@ -509,6 +514,7 @@ export class SyncService {
       entityId,
       kind: 'PATIENT_DELETE',
       payloadHash,
+      hlc: operation.hlc,
       status: 'applied',
       serverRevision: newRevision,
       resultRecord: formattedPatient,
@@ -549,6 +555,7 @@ export class SyncService {
         entityId,
         kind: 'OBSERVATION_ADD',
         payloadHash,
+        hlc: operation.hlc,
         status: 'applied',
         resultRecord: formattedObs,
         processedAt: new Date(),
@@ -604,6 +611,7 @@ export class SyncService {
       entityId,
       kind: 'OBSERVATION_ADD',
       payloadHash,
+      hlc: operation.hlc,
       status: 'applied',
       resultRecord: formattedObs,
       processedAt: now,
@@ -667,12 +675,12 @@ export class SyncService {
   }
 
   /**
-   * Generates bootstrap dataset with consistent cursor snapshot.
+   * Generates a conservative bootstrap watermark before scanning records; later writes replay on delta pull.
    */
   async getBootstrapData(clinicId: string): Promise<BootstrapResponseData> {
+    const currentSeq = await getCurrentSequence(clinicId);
     const patients = await PatientModel.find({ clinicId }).lean();
     const observations = await ObservationModel.find({ clinicId }).lean();
-    const currentSeq = await getCurrentSequence(clinicId);
 
     const formattedPatients = patients.map(formatPatient);
     const formattedObservations = observations.map(formatObservation);

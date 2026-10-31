@@ -21,8 +21,12 @@ export class HybridLogicalClock {
   private logicalCounter: number = 0;
   private replicaId: string;
 
-  constructor(replicaId: string) {
+  constructor(replicaId: string, checkpoint?: HLCTimestamp) {
     this.replicaId = replicaId;
+    if (checkpoint) {
+      this.latestTime = checkpoint.wallTimeMs;
+      this.logicalCounter = checkpoint.logicalCounter;
+    }
   }
 
   getReplicaId(): string {

@@ -21,9 +21,7 @@ import {
   Play,
   RotateCcw,
   BarChart3,
-  Plus,
   GitMerge,
-  Users,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/db.js';
@@ -87,7 +85,7 @@ export const SyncLabPage: React.FC = () => {
       if (res.success) {
         setCounterSyncMsg(`Merged successfully! Global total: ${res.total} visits across replicas.`);
       } else {
-        setCounterSyncMsg('Counter retained locally. Reconnect, then click Synchronize Counter to retry.');
+        setCounterSyncMsg('Counter retained locally. Reconnect for automatic sync, or use Sync now to retry.');
       }
     } catch (err: any) {
       setCounterSyncMsg(`Sync failed: ${err.message}`);
@@ -391,10 +389,10 @@ export const SyncLabPage: React.FC = () => {
               Distributed Systems · Causality Engine (Kulkarni et al.)
             </div>
             <h3 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-              Hybrid Logical Clock (HLC) Live Inspector
+              HLC clock-skew demonstration
             </h3>
             <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
-              In last-mile rural clinics, device physical clocks can be wrong, desynchronized, or manipulated. RelayNova uses HLC to guarantee strict monotonic causal ordering across offline replicas without trusting client wall clocks.
+              This teaching panel uses a separate clock. Actual patient operations use a persistent HLC checkpoint, visible in Settings.
             </p>
           </div>
 
@@ -409,47 +407,9 @@ export const SyncLabPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Current Active HLC Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Physical Wall Time (pt)</span>
-            <div className="text-lg font-mono font-bold text-slate-900">
-              {new Date(currentHLC.wallTimeMs).toLocaleTimeString()}
-            </div>
-            <div className="text-[11px] font-mono text-slate-500">
-              {currentHLC.wallTimeMs} ms
-            </div>
-          </div>
-
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Logical Counter (c)</span>
-            <div className="text-lg font-mono font-bold text-amber-600">
-              {currentHLC.logicalCounter}
-            </div>
-            <div className="text-[11px] text-slate-500">
-              {currentHLC.logicalCounter === 0 ? 'Normal monotonic time' : 'Clock skew / sub-ms tick active'}
-            </div>
-          </div>
-
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Replica Identifier</span>
-            <div className="text-sm font-mono font-bold text-emerald-700 truncate" title={currentHLC.replicaId}>
-              {currentHLC.replicaId}
-            </div>
-            <div className="text-[11px] text-slate-500">
-              Deterministic tie-breaker
-            </div>
-          </div>
-
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Full HLC Vector</span>
-            <div className="text-xs font-mono font-semibold text-sky-700 truncate" title={HybridLogicalClock.format(currentHLC)}>
-              {HybridLogicalClock.format(currentHLC)}
-            </div>
-            <div className="text-[11px] text-emerald-700 font-semibold">
-              Strict total ordering: (l, c, id)
-            </div>
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs text-slate-500">Demonstration clock time</p><p className="mt-1 text-lg font-mono font-semibold text-slate-900">{new Date(currentHLC.wallTimeMs).toLocaleTimeString()}</p></div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs text-slate-500">Logical counter</p><p className="mt-1 text-lg font-mono font-semibold text-amber-700">{currentHLC.logicalCounter}</p><p className="mt-1 text-[11px] text-slate-500">Can increase while the physical clock stays the same or moves backward.</p></div>
         </div>
 
         {/* Interactive Causality Simulation Controls */}
@@ -458,10 +418,10 @@ export const SyncLabPage: React.FC = () => {
             <div>
               <div className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                 <Play className="w-4 h-4 text-emerald-600" />
-                Live Causality & Clock Skew Experiment
+                Clock-skew teaching simulator
               </div>
               <p className="text-xs text-slate-500">
-                Demonstrates how HLC handles physical clock skew and rewind without violating event causality.
+                Change the demonstration clock to see ordering survive a backward jump. Actual saved operations use a separate persistent HLC.
               </p>
             </div>
 
@@ -562,155 +522,27 @@ export const SyncLabPage: React.FC = () => {
 
       <CampaignTags />
 
-      {/* G-Counter CRDT Interactive Demonstration */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-100 text-indigo-800">
-                CRDT Component
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800">
-                Component-Wise Maximum Merge
-              </span>
-            </div>
-            <h3 className="font-semibold text-slate-900 text-lg flex items-center gap-2 mt-1">
-              <BarChart3 className="w-5 h-5 text-indigo-600" />
-              Non-Clinical Community Healthcare Activity Tracker (G-Counter CRDT)
-            </h3>
-            <p className="text-xs text-slate-500 max-w-2xl leading-relaxed mt-0.5">
-              Tracks outreach visits and health campaign tallies across offline health workers without merge conflicts. Each worker increments their local replica vector component; synchronizing computes component-wise maximum <code>max(A[r], B[r])</code>. Replays and duplicate merges are strictly idempotent.
-            </p>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-700">G-Counter CRDT · Saved community data</p>
+            <h3 className="mt-1 flex items-center gap-2 text-lg font-semibold text-slate-900"><BarChart3 className="h-5 w-5 text-indigo-600" />Community visits</h3>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">Record outreach visits offline. Sync combines workers’ counts without counting the same delivered state twice. These counts are separate from patient registrations.</p>
           </div>
-
-          <div className="flex items-center gap-2 self-start md:self-auto">
-            <button
-              onClick={handleSyncCounter}
-              disabled={isCounterSyncing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"
-            >
-              <GitMerge className={`w-3.5 h-3.5 ${isCounterSyncing ? 'animate-spin' : ''}`} />
-              {isCounterSyncing ? 'Merging...' : 'Synchronize Counter'}
-            </button>
-          </div>
+          <button onClick={handleSyncCounter} disabled={isCounterSyncing} className="flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><GitMerge className="h-4 w-4" />{isCounterSyncing ? 'Syncing…' : 'Sync visits now'}</button>
         </div>
-
-        {counterSyncMsg && (
-          <div className="mx-5 mt-4 p-3 bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs rounded-lg flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
-            <span>{counterSyncMsg}</span>
-          </div>
-        )}
-
-        <div className="p-5 space-y-4">
-          {/* Active Counters Metric Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-indigo-50/50 border border-indigo-100 rounded-xl p-4 space-y-1">
-              <span className="text-[11px] uppercase tracking-wider text-indigo-600 font-semibold">Total Community Visits</span>
-              <div className="text-2xl font-mono font-bold text-indigo-950">
-                {globalCounterTotal} <span className="text-sm font-sans font-normal text-indigo-700">visits</span>
-              </div>
-              <div className="text-[11px] text-indigo-600">
-                Converged sum across all replicas: &sum; counts[r]
-              </div>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1">
-              <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">This Device Local Component</span>
-              <div className="text-2xl font-mono font-bold text-slate-900">
-                {localCounterValue} <span className="text-sm font-sans font-normal text-slate-500">recorded</span>
-              </div>
-              <div className="text-[11px] text-slate-500 font-mono truncate" title={deviceId}>
-                Replica: {deviceId.substring(0, 16)}...
-              </div>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1">
-              <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Active Replica Vectors</span>
-              <div className="text-2xl font-mono font-bold text-emerald-700">
-                {Object.keys(localCounterCounts).length || 1} <span className="text-sm font-sans font-normal text-slate-500">replicas</span>
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Participating independent workers
-              </div>
-            </div>
-          </div>
-
-          {/* Interactive Local Increment Controls */}
-          <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-indigo-600" />
-                Record Offline Field Outreach (Local Mutation)
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Increments your local replica counter immediately in IndexedDB without waiting for server connectivity.
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => handleIncrementCounter(1)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-lg border border-slate-300 shadow-xs transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5 text-indigo-600" />
-                +1 Local Visit
-              </button>
-              <button
-                onClick={() => handleIncrementCounter(5)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-lg border border-slate-300 shadow-xs transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5 text-indigo-600" />
-                +5 Campaign Visits
-              </button>
-            </div>
-          </div>
-
-          {/* Breakdown Vector Table */}
-          {Object.keys(localCounterCounts).length > 0 && (
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-slate-700 flex items-center justify-between">
-                <span>Per-Replica State Vector (State-Based CvRDT Component Breakdown)</span>
-                <span className="font-mono text-[11px] text-slate-500">counts[replicaId]</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                {Object.entries(localCounterCounts).map(([replica, count]) => (
-                  <div
-                    key={replica}
-                    className={`p-2.5 rounded-lg border text-xs flex items-center justify-between ${
-                      replica === deviceId
-                        ? 'bg-indigo-50/70 border-indigo-200 text-indigo-950 font-semibold'
-                        : 'bg-white border-slate-200 text-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 truncate">
-                      <span className={`w-2 h-2 rounded-full ${replica === deviceId ? 'bg-indigo-600' : 'bg-slate-400'}`} />
-                      <span className="font-mono truncate" title={replica}>
-                        {replica === deviceId ? 'This Device (Local)' : replica.substring(0, 16) + '...'}
-                      </span>
-                    </div>
-                    <span className="font-mono font-bold text-sm px-2 py-0.5 rounded bg-white/80 border border-slate-200">
-                      {count}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Clinical Isolation Callout */}
-          <div className="p-3.5 bg-indigo-50/60 rounded-lg border border-indigo-200 text-xs text-indigo-950 space-y-1">
-            <div className="font-semibold flex items-center gap-1.5 text-indigo-900">
-              <ShieldCheck className="w-4 h-4 text-indigo-600" />
-              Clinical Data Safety Boundary:
-            </div>
-            <p className="leading-relaxed text-indigo-900/90">
-              <strong>CRDT Safety Guarantee:</strong> Automatic CRDT state merging is limited to non-clinical activity counters and campaign tags. Patient clinical fields (diagnosis, blood group, allergies, medications) never use automatic CRDT or Last-Write-Wins merging; they are governed by explicit field-revision conflict detection and clinical reviewer reconciliation.
-            </p>
-          </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4"><p className="text-xs text-indigo-700">Community total on this device</p><p className="mt-1 text-3xl font-semibold text-indigo-950">{globalCounterTotal}</p><p className="mt-1 text-[11px] text-slate-500">Includes local additions and other workers’ last received counts.</p></div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs text-slate-600">Recorded by this device</p><p className="mt-1 text-3xl font-semibold text-slate-900">{localCounterValue}</p><p className="mt-1 text-[11px] text-slate-500">Saved in IndexedDB, including while offline.</p></div>
         </div>
-      </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-slate-500">Normal Sync Now and reconnect also share these counts.</p>
+          <div className="flex gap-2"><button onClick={() => handleIncrementCounter(1)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">+1 visit</button><button onClick={() => handleIncrementCounter(5)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">+5 visits</button></div>
+        </div>
+        {counterSyncMsg && <p role="status" className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">{counterSyncMsg}</p>}
+      </section>
 
+      <details className="space-y-4"><summary className="cursor-pointer text-xs font-medium text-slate-500">Technical logs and queued operations (optional)</summary>
       {/* Real Synchronization Events Feed */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-5 border-b border-slate-100 flex items-center justify-between">
@@ -894,6 +726,7 @@ export const SyncLabPage: React.FC = () => {
           </table>
         </div>
       </div>
+      </details>
     </div>
   );
 };

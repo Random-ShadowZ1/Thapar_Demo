@@ -1,5 +1,5 @@
 /**
- * Frontend G-Counter CRDT Service
+ * Frontend persisted community G-Counter CRDT Service
  * BIOS PS05 Specification - Conflict-Free Replicated Data Types
  * 
  * Manages local IndexedDB storage and distributed synchronization for non-clinical
@@ -7,7 +7,7 @@
  */
 
 import { GCounter, type GCounterState } from '@syncbridge/shared';
-import { db } from './db.js';
+import { db, type SyncBridgeDatabase } from './db.js';
 import { isSimulatedOffline } from './connectivity.js';
 import { getDeviceId } from './deviceId.js';
 
@@ -15,9 +15,9 @@ export class CrdtService {
   /**
    * Retrieves the current local G-Counter instance for the given counterId.
    */
-  static async getCounter(counterId: string): Promise<GCounter> {
+  static async getCounter(counterId: string, database: SyncBridgeDatabase = db): Promise<GCounter> {
     const deviceId = getDeviceId();
-    const record = await db.crdtCounters.get(counterId);
+    const record = await database.crdtCounters.get(counterId);
     const counts = record?.counts || {};
     return new GCounter(deviceId, { counts });
   }
@@ -48,18 +48,19 @@ export class CrdtService {
   /**
    * Synchronizes the G-Counter with the backend using component-wise max merge.
    */
-  static async syncCounter(counterId: string, apiUrl: string = ''): Promise<{ success: boolean; total: number; state: GCounterState }> {
+  static async syncCounter(counterId: string, apiUrl: string = '', database: SyncBridgeDatabase = db, clinicId = 'demo-clinic'): Promise<{ success: boolean; total: number; state: GCounterState }> {
     const deviceId = getDeviceId();
-    const local = await this.getCounter(counterId);
+    const local = await this.getCounter(counterId, database);
 
     try {
-      if (isSimulatedOffline() || (typeof navigator !== 'undefined' && !navigator.onLine)) throw new Error('Offline mode');
-      const response = await fetch(`${apiUrl}/api/v1/counters/${counterId}/merge`, {
+      if (isSimulatedOffline() || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw new Error('Offline mode');
+      const response = await fetch(`${apiUrl}/api/v1/counters/${encodeURIComponent(counterId)}/merge`, {
         method: 'POST',
         signal: AbortSignal.timeout(10000),
         headers: {
           'Content-Type': 'application/json',
           'X-Device-Id': deviceId,
+          'X-Clinic-Id': clinicId,
         },
         body: JSON.stringify({ state: local.getState() }),
       });
@@ -72,10 +73,10 @@ export class CrdtService {
       const remoteState: GCounterState = body.data.state;
 
       // Preserve increments committed during the network request.
-      const merged = await db.transaction('rw', db.crdtCounters, async () => {
-        const latest = await this.getCounter(counterId);
+      const merged = await database.transaction('rw', database.crdtCounters, async () => {
+        const latest = await this.getCounter(counterId, database);
         latest.merge(remoteState);
-        await db.crdtCounters.put({ counterId, counts: latest.getState().counts, updatedAt: new Date().toISOString() });
+        await database.crdtCounters.put({ counterId, counts: latest.getState().counts, updatedAt: new Date().toISOString() });
         return latest;
       });
 

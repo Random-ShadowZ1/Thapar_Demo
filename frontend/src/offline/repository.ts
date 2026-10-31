@@ -9,6 +9,7 @@
  * - Authoritative server revisions are never artificially incremented locally.
  */
 
+import { tickClock } from './hlcClock.js';
 import { db } from './db.js';
 import { getDeviceId } from './deviceId.js';
 import { syncEngine } from './syncEngine.js';
@@ -109,7 +110,7 @@ export async function createPatient(input: CreatePatientInput): Promise<string> 
   const newPatient: LocalPatient = {
     patientId,
     clinicId,
-    referenceCode: input.referenceCode || `CL-0${Math.floor(100 + Math.random() * 900)}`,
+    referenceCode: input.referenceCode || `CL-${patientId}`,
     fullName: input.fullName.trim(),
     dateOfBirth: input.dateOfBirth,
     gender: input.gender || 'undisclosed',
@@ -143,7 +144,7 @@ export async function createPatient(input: CreatePatientInput): Promise<string> 
     status: 'pending',
     attemptCount: 0,
     lastError: null,
-    hlc: getLocalHlc().now(),
+    hlc: await tickClock(),
   };
 
   // Atomic transaction across patients and pendingOperations
@@ -162,7 +163,8 @@ export async function createPatient(input: CreatePatientInput): Promise<string> 
  */
 export async function updatePatient(
   patientId: string,
-  changes: UpdatePatientInput
+  changes: UpdatePatientInput,
+  options?: { baseRevision: number }
 ): Promise<void> {
   const existing = await db.patients.get(patientId);
   if (!existing) {
@@ -180,10 +182,12 @@ export async function updatePatient(
   // Strip empty/undefined keys from changes payload
   const cleanChanges: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(changes)) {
-    if (value !== undefined) {
+    if (value !== undefined && JSON.stringify(value) !== JSON.stringify(existing[key as keyof LocalPatient])) {
       cleanChanges[key] = value;
     }
   }
+
+  if (Object.keys(cleanChanges).length === 0) return;
 
   const updatedPatient: LocalPatient = {
     ...existing,
@@ -200,14 +204,14 @@ export async function updatePatient(
     entityId: patientId,
     entityType: 'patient',
     kind: 'PATIENT_UPDATE',
-    baseRevision: existing.revision,
+    baseRevision: options?.baseRevision ?? existing.revision,
     changes: cleanChanges,
     createdAtClient: now,
     createdAt: now,
     status: 'pending',
     attemptCount: 0,
     lastError: null,
-    hlc: getLocalHlc().now(),
+    hlc: await tickClock(),
   };
 
   await db.transaction('rw', db.patients, db.pendingOperations, db.operationLedger, async () => {
@@ -257,7 +261,7 @@ export async function deletePatient(patientId: string): Promise<void> {
     status: 'pending',
     attemptCount: 0,
     lastError: null,
-    hlc: getLocalHlc().now(),
+    hlc: await tickClock(),
   };
 
   await db.transaction('rw', db.patients, db.pendingOperations, db.operationLedger, async () => {
@@ -317,7 +321,7 @@ export async function addObservation(input: AddObservationInput): Promise<string
     status: 'pending',
     attemptCount: 0,
     lastError: null,
-    hlc: getLocalHlc().now(),
+    hlc: await tickClock(),
   };
 
   await db.transaction('rw', db.observations, db.pendingOperations, db.operationLedger, async () => {

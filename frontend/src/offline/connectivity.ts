@@ -29,6 +29,11 @@ let simulatedOffline = typeof window !== 'undefined'
 
 const listeners = new Set<(isOffline: boolean) => void>();
 
+export function subscribeOfflineSimulation(listener: (offline: boolean) => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
 export function isSimulatedOffline(): boolean {
   return simulatedOffline;
 }

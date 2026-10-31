@@ -1,21 +1,21 @@
 {
-  "testRunId": "rel_run_1793468872798_2cg32",
-  "timestamp": "2026-10-31T17:50:01.893Z",
+  "testRunId": "rel_run_1793476621688_wt5sr",
+  "timestamp": "2026-10-31T19:57:38.994Z",
   "totalScenarios": 21,
   "passed": 21,
   "failed": 0,
   "passRatePercent": 100,
-  "totalDurationMs": 129095,
+  "totalDurationMs": 37306,
   "scenarios": [
     {
       "scenarioId": "hlc_initialization",
       "category": "hlc",
       "scenarioName": "HLC Initialization Invariants",
       "expectedOutcome": "Wall time within current epoch, logical counter 0, stable replica ID",
-      "actualOutcome": "Initialized: l=1793468873230, c=0, id=device-replica-alpha",
+      "actualOutcome": "Initialized: l=1793476622085, c=0, id=device-replica-alpha",
       "passed": true,
-      "durationMs": 0.2,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 0.1,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "hlc_sub_millisecond_progression",
@@ -24,8 +24,8 @@
       "expectedOutcome": "Counter increments monotonically (0->1->2->3->4) when wall time stalls",
       "actualOutcome": "Strict ordering verified across 5 sub-ms events: c=0..4, compare < 0",
       "passed": true,
-      "durationMs": 0.1,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 0,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "hlc_backward_clock_skew",
@@ -35,7 +35,7 @@
       "actualOutcome": "Protected: Wall time maintained at 1700000060000, c bumped to 1",
       "passed": true,
       "durationMs": 0,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "hlc_remote_message_merge",
@@ -45,7 +45,7 @@
       "actualOutcome": "Advanced: l=1700000010000, c=1, strictly follows both A and B",
       "passed": true,
       "durationMs": 0.1,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "hlc_deterministic_tie_breaking",
@@ -54,8 +54,8 @@
       "expectedOutcome": "Identical (l, c) broken deterministically by lexicographical replicaId",
       "actualOutcome": "Total ordering invariant verified: device-01 < device-02",
       "passed": true,
-      "durationMs": 20.8,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 13.5,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "hlc_formatting_and_parsing",
@@ -64,8 +64,8 @@
       "expectedOutcome": "Formatted string parsed back into identical timestamp vector",
       "actualOutcome": "Formatted: \"2023-11-14T22:13:32.345Z:42:worker-tablet-99\" -> Parsed exactly: l=1700000012345, c=42, id=worker-tablet-99",
       "passed": true,
-      "durationMs": 1.7,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 1.5,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "idempotency_sequential_replay",
@@ -74,8 +74,8 @@
       "expectedOutcome": "First call returns applied; replay returns duplicate; exactly 1 record in DB",
       "actualOutcome": "Call 1: applied, Call 2: duplicate, MongoDB count: 1",
       "passed": true,
-      "durationMs": 6633.7,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 1706.1,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "idempotency_concurrent_delivery",
@@ -84,8 +84,8 @@
       "expectedOutcome": "Exactly 1 request applies mutation, remaining requests receive duplicate receipt",
       "actualOutcome": "Applied: 1, Duplicates: 2, Database Count: 1",
       "passed": true,
-      "durationMs": 3181.8,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 354.8,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "idempotency_lost_ack_recovery",
@@ -94,8 +94,8 @@
       "expectedOutcome": "Client retries identical operationId, server returns duplicate receipt, outbox clears without duplicate record",
       "actualOutcome": "Recovered: Sync succeeded, outbox cleared, MongoDB count: 1",
       "passed": true,
-      "durationMs": 9977.8,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 2462.7,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "idempotency_key_reuse_protection",
@@ -104,28 +104,28 @@
       "expectedOutcome": "Altered payload reusing existing operationId is rejected with HTTP 409",
       "actualOutcome": "Protected: HTTP 409 with code IDEMPOTENCY_KEY_REUSED",
       "passed": true,
-      "durationMs": 2427.7,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 394.9,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "idempotency_browser_restart_durability",
       "category": "idempotency",
       "scenarioName": "Browser Restart Durability & Outbox Retention",
       "expectedOutcome": "Outbox op survives browser restart, retains operationId, and commits cleanly",
-      "actualOutcome": "Survives restart: Outbox synced on next session with original ID op-idem-reboot-86ba29ff-fb5b-4b39-8fab-ea4eada206d3",
+      "actualOutcome": "Survives restart: Outbox synced on next session with original ID op-idem-reboot-dc85551a-611b-41c4-abb5-dc8f7343a595",
       "passed": true,
-      "durationMs": 5639.2,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 2861.8,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "resumable_pull_cursor_recovery",
       "category": "resumable_pull",
       "scenarioName": "Interrupted Delta Pull & Monotonic Cursor Recovery",
       "expectedOutcome": "Cursor preserved at last committed sequence; resume pulls all pending deltas with zero gaps",
-      "actualOutcome": "Recovered: Initial cursor=374, Final cursor=376, 7/7 patients present",
+      "actualOutcome": "Recovered: Initial cursor=433, Final cursor=435, 7/7 patients present",
       "passed": true,
-      "durationMs": 8943.4,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 2876.1,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "resumable_pull_unsynced_edit_protection",
@@ -134,8 +134,8 @@
       "expectedOutcome": "Remote delta does not clobber dirty local changes pending in outbox",
       "actualOutcome": "Protected: Local field kept as \"LOCAL MODIFIED NAME (OFFLINE)\", base revision updated",
       "passed": true,
-      "durationMs": 7962.1,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 3079.9,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "device_loss_bootstrap_recovery",
@@ -144,8 +144,8 @@
       "expectedOutcome": "Replacement Device B restores 100% of canonical records from MongoDB with matching revisions",
       "actualOutcome": "Recovered: Patient \"Sukhdev Singh (Device Loss Recovery Test)\" (rev 1) and Observation restored on Device B",
       "passed": true,
-      "durationMs": 13540.9,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 6636.4,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "device_loss_uncommitted_boundary",
@@ -154,8 +154,8 @@
       "expectedOutcome": "Unsynced local mutations on physically destroyed hardware cannot be recovered from cloud",
       "actualOutcome": "Invariant certified: Cloud recovery boundary requires at least one successful push acknowledgment",
       "passed": true,
-      "durationMs": 359.4,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 115,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "conflict_case_a_disjoint_merge",
@@ -164,18 +164,18 @@
       "expectedOutcome": "Both concurrent edits preserved; server revision bumps cleanly without conflict",
       "actualOutcome": "Clean merge: phone=9999999999, address=New Model Town, revision=3",
       "passed": true,
-      "durationMs": 4708.3,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 1536.3,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "conflict_case_b_same_field_collision",
       "category": "conflict",
       "scenarioName": "Case B: Same-Field Collision (Village vs Village)",
       "expectedOutcome": "Explicit conflict quarantined in ConflictModel with server and proposed values",
-      "actualOutcome": "Quarantined: Conflict ID cnf_2fd18b2d-a93f-477f-9edb-0cb7a19485e0, server=\"North Camp\", proposed=\"South Valley\"",
+      "actualOutcome": "Quarantined: Conflict ID cnf_c10c8864-0600-4d1f-8f50-6056e1a0e1be, server=\"North Camp\", proposed=\"South Valley\"",
       "passed": true,
-      "durationMs": 2641,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 834.6,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "conflict_same_value_convergence",
@@ -184,18 +184,18 @@
       "expectedOutcome": "Identical concurrent updates converge cleanly without false conflict",
       "actualOutcome": "Converged: status=\"applied\", no false positive conflict raised",
       "passed": true,
-      "durationMs": 1955.9,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 806.5,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "conflict_case_c_delete_vs_edit",
       "category": "conflict",
       "scenarioName": "Case C: Delete-vs-Edit Safety Quarantine",
       "expectedOutcome": "Tombstone modification blocked; explicit conflict generated without record destruction",
-      "actualOutcome": "Protected: Conflict ID cnf_4881ede8-12b7-4d0c-9e31-cd4bcbd70ce0, tombstone safeguarded",
+      "actualOutcome": "Protected: Conflict ID cnf_b79af872-e7f9-4581-89f7-b977e23525cb, tombstone safeguarded",
       "passed": true,
-      "durationMs": 2927.4,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 814.4,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "conflict_stale_resolution_guard",
@@ -204,18 +204,18 @@
       "expectedOutcome": "Resolution against obsolete server revision rejected with HTTP 409 STALE_RESOLUTION",
       "actualOutcome": "Protected: Stale resolution rejected with STALE_RESOLUTION",
       "passed": true,
-      "durationMs": 3536.2,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 995.2,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     },
     {
       "scenarioId": "conflict_concurrent_observations_preserved",
       "category": "conflict",
       "scenarioName": "Concurrent Append-Only Clinical Observations",
       "expectedOutcome": "Both offline observations saved independently without collision or data loss",
-      "actualOutcome": "Preserved: 2 observations stored (BP=120, Pulse=72) for patient pat-cnf-obs-f0165aa4-7818-4809-84f3-fc4a49c4a309",
+      "actualOutcome": "Preserved: 2 observations stored (BP=120, Pulse=72) for patient pat-cnf-obs-baa4b2ca-3182-4954-bd11-66f46d59ee81",
       "passed": true,
-      "durationMs": 3302,
-      "testRunId": "rel_run_1793468872798_2cg32"
+      "durationMs": 1090.3,
+      "testRunId": "rel_run_1793476621688_wt5sr"
     }
   ]
 }

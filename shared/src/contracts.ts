@@ -166,6 +166,7 @@ export type APIResponse<T> = APISuccessResponse<T> | APIErrorResponse;
 // ==========================================
 
 export interface BootstrapResponseData {
+  serverHlc?: import('./hlc.js').HLCTimestamp;
   clinicId: string;
   serverTime: string;
   watermarkCursor: string;
@@ -178,6 +179,7 @@ export interface PushOperationRequest {
 }
 
 export interface PushOperationResultData {
+  serverHlc?: import('./hlc.js').HLCTimestamp;
   operationId: string;
   status: 'applied' | 'duplicate' | 'conflict' | 'rejected';
   entityId: string;
@@ -204,6 +206,7 @@ export interface ChangeLogItem {
 }
 
 export interface PullChangesResponseData {
+  serverHlc?: import('./hlc.js').HLCTimestamp;
   changes: ChangeLogItem[];
   nextCursor: string;
   hasMore: boolean;

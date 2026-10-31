@@ -152,3 +152,5 @@ To demonstrate offline sync and conflict reconciliation on a single computer:
 ## Demo preparation (Hinglish)
 
 Start with [the pitch and viva guide](docs/PROJECT_EXPLAINED_HINGLISH.md). See [verified demo changes and limits](docs/DEMO_CHANGELOG.md) for the latest work.
+
+Latest guided presentation: [simple Hinglish rehearsal](docs/DEMO_REHEARSAL_HINGLISH.md), with the full-form independent-field edit fix and clear live-demo versus saved-test evidence.

@@ -9,7 +9,7 @@ import { PatientModel } from '../modules/patients/patient.model.js';
 import { ConflictModel } from '../modules/conflicts/conflict.model.js';
 import { SyncReceiptModel } from '../modules/sync/receipt.model.js';
 import { ChangeLogModel } from '../modules/sync/changeLog.model.js';
-import type { SyncOperation } from '@syncbridge/shared';
+import { HybridLogicalClock, type SyncOperation } from '@syncbridge/shared';
 
 test('Phase 3: Synchronization API, Idempotency, Merge, and Conflicts', async (t) => {
   const app = createApp();
@@ -45,6 +45,7 @@ test('Phase 3: Synchronization API, Idempotency, Merge, and Conflicts', async (t
     const createOp: SyncOperation = {
       operationId: testOpCreateId,
       deviceId: 'device-worker-a',
+      hlc: { wallTimeMs: Date.now() + 60000, logicalCounter: 7, replicaId: 'device-worker-a' },
       clinicId,
       entityId: testPatientId,
       entityType: 'patient',
@@ -73,6 +74,9 @@ test('Phase 3: Synchronization API, Idempotency, Merge, and Conflicts', async (t
     const body = await res.json();
     assert.strictEqual(body.success, true);
     assert.strictEqual(body.data.status, 'applied');
+    assert.ok(HybridLogicalClock.compare(body.data.serverHlc, createOp.hlc!) > 0);
+    const clockReceipt = await SyncReceiptModel.findOne({ clinicId, operationId: createOp.operationId });
+    assert.deepEqual(clockReceipt?.hlc, createOp.hlc);
     assert.strictEqual(body.data.operationId, testOpCreateId);
     assert.strictEqual(body.data.serverRevision, 1);
     assert.strictEqual(body.data.record.fullName, 'Bhavna Verma (Sync Test)');
