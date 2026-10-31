@@ -1,3 +1,5 @@
+> Ready-to-speak combined draft: [FINAL_PRESENTATION_SCRIPT.md](FINAL_PRESENTATION_SCRIPT.md). It retains the original opening and the accepted metrics/encryption closing.
+
 # RelayNova — simple demo rehearsal (1 November 2026)
 
 This extends the user's practiced opening. Main demo: about 6 minutes. Read the “Bolo” lines aloud. “Samjho” lines are preparation, not a speech. Use the same origin in both independent browser profiles (your screenshot uses http://localhost:5174).
