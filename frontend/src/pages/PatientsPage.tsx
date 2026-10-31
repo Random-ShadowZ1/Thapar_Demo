@@ -177,20 +177,20 @@ export const PatientsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-2 border-b border-[#E2E8E3] gap-3">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Patients Registry</h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Local Dexie IndexedDB CRUD · Changes queue directly into Outbox without backend dependency
+          <h2 className="text-2xl font-semibold tracking-tight text-[#24332F]">Patients Registry</h2>
+          <p className="text-xs text-[#69756F] mt-1">
+            Local Dexie IndexedDB CRUD · Atomic transactions stage mutations directly into Outbox
           </p>
         </div>
 
         <button
           onClick={() => setIsAddModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#167C70] hover:bg-[#12665c] text-white text-xs font-medium rounded-md shadow-xs transition-colors self-start sm:self-auto"
         >
-          <Plus className="w-4 h-4" />
-          Add Patient (Local-First)
+          <Plus className="w-3.5 h-3.5" />
+          Add Patient
         </button>
       </div>
 

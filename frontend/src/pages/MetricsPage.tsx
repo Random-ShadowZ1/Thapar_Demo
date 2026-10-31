@@ -94,12 +94,12 @@ export const MetricsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-2 border-b border-[#E2E8E3] gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h2 className="text-2xl font-semibold tracking-tight text-[#24332F]">
             Engine Verification & Quality Metrics
           </h2>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs text-[#69756F] mt-1">
             Empirical sync telemetry · Monotonic microsecond timers · Real-time operational verification
           </p>
         </div>

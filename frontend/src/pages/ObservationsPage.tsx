@@ -17,6 +17,7 @@ import type { ObservationType } from '@syncbridge/shared';
 
 export const ObservationsPage: React.FC = () => {
   const [selectedType, setSelectedType] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Form states
@@ -37,9 +38,13 @@ export const ObservationsPage: React.FC = () => {
   const observations = useLiveQuery(() => db.observations.reverse().toArray(), [], []);
   const patients = useLiveQuery(() => db.patients.filter((p) => p.deletedAt === null).toArray(), [], []);
 
+  // Separate, accurate pending count strictly for observations
+  const pendingObsCount = observations.filter((o) => o.syncStatus === 'pending').length;
+
   const filteredObservations = observations.filter((obs) => {
-    if (selectedType === 'all') return true;
-    return obs.observationType === selectedType;
+    const matchesType = selectedType === 'all' || obs.observationType === selectedType;
+    const matchesStatus = statusFilter === 'all' || obs.syncStatus === statusFilter;
+    return matchesType && matchesStatus;
   });
 
   const handleCreateObservation = async (e: React.FormEvent) => {
@@ -91,12 +96,12 @@ export const ObservationsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-2 border-b border-[#E2E8E3] gap-3">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h2 className="text-2xl font-semibold tracking-tight text-[#24332F]">
             Clinical Observations
           </h2>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs text-[#69756F] mt-1">
             Append-only clinical events · Immutable local timeline stored in Dexie IndexedDB
           </p>
         </div>
@@ -108,19 +113,19 @@ export const ObservationsPage: React.FC = () => {
             }
             setIsModalOpen(true);
           }}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#167C70] hover:bg-[#12665c] text-white text-xs font-medium rounded-md shadow-xs transition-colors self-start sm:self-auto"
         >
-          <Plus className="w-4 h-4" />
-          Record Observation (Local-First)
+          <Plus className="w-3.5 h-3.5" />
+          Record Observation
         </button>
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Filter className="w-4 h-4 text-slate-400" />
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Observation Type:
+            Filters:
           </span>
           <select
             value={selectedType}
@@ -135,10 +140,27 @@ export const ObservationsPage: React.FC = () => {
             <option value="visit_note">Visit Notes</option>
             <option value="vaccination_event">Vaccination</option>
           </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20"
+          >
+            <option value="all">All Sync Statuses</option>
+            <option value="synced">Synced</option>
+            <option value="pending">Pending Sync ({pendingObsCount})</option>
+          </select>
         </div>
 
-        <div className="text-xs text-slate-500">
-          Showing <strong>{filteredObservations.length}</strong> recorded observations
+        <div className="text-xs text-slate-500 flex items-center gap-2">
+          <span>
+            Showing <strong>{filteredObservations.length}</strong> recorded observations
+          </span>
+          {pendingObsCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FDF8F0] text-[#B7791F] border border-[#F1DEC0]">
+              {pendingObsCount} pending sync
+            </span>
+          )}
         </div>
       </div>
 

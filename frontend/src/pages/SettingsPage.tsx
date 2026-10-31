@@ -143,11 +143,13 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900">System Settings</h2>
-        <p className="text-sm text-slate-500 mt-1">
-          Device telemetry · Browser storage quotas · Backend service readiness
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-2 border-b border-[#E2E8E3] gap-3">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight text-[#24332F]">System Settings</h2>
+          <p className="text-xs text-[#69756F] mt-1">
+            Device telemetry · Browser storage quotas · Backend service readiness
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -158,7 +160,9 @@ export const SettingsPage: React.FC = () => {
               <Smartphone className="w-4 h-4 text-emerald-600" />
               Persistent Device Identity
             </h3>
-            <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Demo device · No login</span>
+            <span className="text-xs font-mono text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+              Active Identity
+            </span>
           </div>
 
           <div className="space-y-3 text-xs text-slate-600">
