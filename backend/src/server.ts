@@ -11,7 +11,7 @@ async function bootstrap() {
   const server = app.listen(env.PORT, () => {
     console.log(`
 🚀 ========================================================
-   SyncBridge Backend Server Started
+   RelayNova Backend Server Started
    Environment:  ${env.NODE_ENV}
    Port:         ${env.PORT}
    Liveness:     http://localhost:${env.PORT}/health

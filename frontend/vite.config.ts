@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico'],
       manifest: {
-        name: 'SyncBridge Offline Health Records',
-        short_name: 'SyncBridge',
+        name: 'RelayNova Offline Health Records',
+        short_name: 'RelayNova',
         description: 'Offline-First Sync for Last-Mile Health and Education',
         theme_color: '#059669',
         background_color: '#f8fafc',

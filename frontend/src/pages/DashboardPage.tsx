@@ -152,7 +152,7 @@ export const DashboardPage: React.FC = () => {
             Offline Clinical Records Architecture Active
           </h3>
           <p className="text-xs text-slate-300 leading-relaxed">
-            All clinical operations (registering patients, updating vitals, soft deleting, and recording observations) execute locally against <strong>browser IndexedDB</strong> with <strong>zero network dependence</strong>. Every change is stored in an encrypted persistent outbox and synchronized bidirectionally when connectivity is restored.
+            All clinical operations (registering patients, updating vitals, soft deleting, and recording observations) execute locally against <strong>browser IndexedDB</strong> with <strong>zero network dependence</strong>. Every change is stored in a persistent on-device outbox and synchronized bidirectionally when connectivity is restored.
           </p>
         </div>
       </div>

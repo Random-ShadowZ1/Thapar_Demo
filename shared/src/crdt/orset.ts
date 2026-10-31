@@ -54,7 +54,7 @@ export class ORSet<T = string> {
    * Returns the generated unique tag.
    */
   add(element: T): string {
-    const tag = `${this.replicaId}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const tag = `${this.replicaId}_${globalThis.crypto.randomUUID()}`;
     const item: ORSetItem<T> = { element, tag };
     this.addSet.set(tag, item);
     return tag;

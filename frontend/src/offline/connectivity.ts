@@ -84,8 +84,8 @@ export async function checkBackendReachability(timeoutMs = 2500): Promise<Reacha
     clearTimeout(timer);
 
     return {
-      status: 'backend_reachable',
-      reachable: true,
+      status: response.ok ? 'backend_reachable' : 'backend_unreachable',
+      reachable: response.ok,
       statusCode: response.status,
       timestamp: now,
       isSimulatedOffline: false,

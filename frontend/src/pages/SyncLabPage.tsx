@@ -31,6 +31,7 @@ import { getDeviceId } from '../offline/deviceId.js';
 import { useConnectivity } from '../offline/connectivity.js';
 import { syncEngine } from '../offline/syncEngine.js';
 import { triggerSyncNow, getLocalHlc } from '../offline/repository.js';
+import { CampaignTags } from '../components/common/CampaignTags.js';
 import { CrdtService } from '../offline/crdtService.js';
 import { HybridLogicalClock, type HLCTimestamp } from '@syncbridge/shared';
 import type { PendingOperation, SyncEventRecord } from '../offline/types.js';
@@ -86,7 +87,7 @@ export const SyncLabPage: React.FC = () => {
       if (res.success) {
         setCounterSyncMsg(`Merged successfully! Global total: ${res.total} visits across replicas.`);
       } else {
-        setCounterSyncMsg('Offline: Counter updated locally. Will merge upon network reconnect.');
+        setCounterSyncMsg('Counter retained locally. Reconnect, then click Synchronize Counter to retry.');
       }
     } catch (err: any) {
       setCounterSyncMsg(`Sync failed: ${err.message}`);
@@ -393,7 +394,7 @@ export const SyncLabPage: React.FC = () => {
               Hybrid Logical Clock (HLC) Live Inspector
             </h3>
             <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
-              In last-mile rural clinics, device physical clocks can be wrong, desynchronized, or manipulated. SyncBridge uses HLC to guarantee strict monotonic causal ordering across offline replicas without trusting client wall clocks.
+              In last-mile rural clinics, device physical clocks can be wrong, desynchronized, or manipulated. RelayNova uses HLC to guarantee strict monotonic causal ordering across offline replicas without trusting client wall clocks.
             </p>
           </div>
 
@@ -553,11 +554,13 @@ export const SyncLabPage: React.FC = () => {
               Clinical Safety & Causality Invariant:
             </div>
             <p className="leading-relaxed text-amber-900">
-              <strong>Why HLC alone does not resolve clinical conflicts:</strong> HLC strictly orders causality (A &rarr; B). However, if two practitioners offline concurrently edit the same allergy field, choosing the higher HLC is dangerous in healthcare (&quot;last-write-wins is unsafe for clinical records&quot;). Thus, SyncBridge uses HLC for causal audit logging, but enforces <strong>field-revision vectors and explicit clinical reconciliation</strong> for patient safety.
+              <strong>Why HLC alone does not resolve clinical conflicts:</strong> HLC preserves the order of causally related events (A &rarr; B); it does not identify concurrency. However, if two practitioners offline concurrently edit the same allergy field, choosing the higher HLC is dangerous in healthcare (&quot;last-write-wins is unsafe for clinical records&quot;). Thus, RelayNova uses HLC for causal audit logging, but enforces <strong>per-field server revisions and explicit clinical reconciliation</strong> for patient safety.
             </p>
           </div>
         </div>
       </div>
+
+      <CampaignTags />
 
       {/* G-Counter CRDT Interactive Demonstration */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
@@ -702,7 +705,7 @@ export const SyncLabPage: React.FC = () => {
               Clinical Data Safety Boundary:
             </div>
             <p className="leading-relaxed text-indigo-900/90">
-              <strong>CRDT Safety Guarantee:</strong> Automatic CRDT state merging is strictly limited to monotonic non-clinical activity counters. Patient clinical fields (diagnosis, blood group, allergies, medications) never use automatic CRDT or Last-Write-Wins merging; they are governed by explicit field-revision conflict detection and clinical reviewer reconciliation.
+              <strong>CRDT Safety Guarantee:</strong> Automatic CRDT state merging is limited to non-clinical activity counters and campaign tags. Patient clinical fields (diagnosis, blood group, allergies, medications) never use automatic CRDT or Last-Write-Wins merging; they are governed by explicit field-revision conflict detection and clinical reviewer reconciliation.
             </p>
           </div>
         </div>

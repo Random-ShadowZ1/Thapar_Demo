@@ -148,3 +148,7 @@ To demonstrate offline sync and conflict reconciliation on a single computer:
    * Worker A clicks **Sync Now** (accepted).
    * Worker B clicks **Sync Now** (conflict surfaced!).
    * Open the **Conflicts** tab in Worker B to review side-by-side values and commit an authoritative resolution.
+
+## Demo preparation (Hinglish)
+
+Start with [the pitch and viva guide](docs/PROJECT_EXPLAINED_HINGLISH.md). See [verified demo changes and limits](docs/DEMO_CHANGELOG.md) for the latest work.

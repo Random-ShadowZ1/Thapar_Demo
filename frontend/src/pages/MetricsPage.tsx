@@ -218,7 +218,7 @@ export const MetricsPage: React.FC = () => {
             </span>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Measures whether any created patient mutation is unaccounted for across local pending, server-acknowledged, rejected, or conflict states.
+              Tracks operations recorded since ledger tracking began. Missing operations are detected against an independent creation ledger; this is not proof against whole-device loss.
             </p>
           </div>
 

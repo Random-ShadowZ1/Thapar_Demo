@@ -28,6 +28,7 @@ const CounterSchema = new Schema<CounterDocument>(
   },
   {
     timestamps: true,
+    optimisticConcurrency: true,
     collection: 'crdt_counters',
   }
 );

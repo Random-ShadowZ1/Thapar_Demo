@@ -475,8 +475,7 @@ export async function seedLocalDatabaseWithFixtures(): Promise<void> {
     await db.transaction('rw', db.patients, db.observations, db.pendingOperations, db.conflicts, db.syncMetadata, async () => {
       await db.patients.bulkPut(FIXTURE_PATIENTS);
       await db.observations.bulkPut(FIXTURE_OBSERVATIONS);
-      await db.pendingOperations.bulkPut(FIXTURE_PENDING_OPERATIONS);
-      await db.conflicts.put(FIXTURE_CONFLICT);
+      // Keep the outbox and conflict review honest: demo actions create real entries.
       const existingDevId = await db.syncMetadata.get('deviceId');
       if (!existingDevId) {
         const currentId = (typeof localStorage !== 'undefined' && localStorage.getItem('syncbridge_device_id')) || 'device-worker-a';

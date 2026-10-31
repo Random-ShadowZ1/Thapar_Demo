@@ -8,6 +8,7 @@
 
 import { GCounter, type GCounterState } from '@syncbridge/shared';
 import { db } from './db.js';
+import { isSimulatedOffline } from './connectivity.js';
 import { getDeviceId } from './deviceId.js';
 
 export class CrdtService {
@@ -25,21 +26,23 @@ export class CrdtService {
    * Increments the local replica's count and persists atomically to IndexedDB.
    */
   static async increment(counterId: string, amount: number = 1): Promise<GCounter> {
-    const deviceId = getDeviceId();
-    const record = await db.crdtCounters.get(counterId);
-    const counts = { ...(record?.counts || {}) };
+    return db.transaction('rw', db.crdtCounters, async () => {
+      const deviceId = getDeviceId();
+      const record = await db.crdtCounters.get(counterId);
+      const counts = { ...(record?.counts || {}) };
 
-    const counter = new GCounter(deviceId, { counts });
-    counter.increment(amount);
+      const counter = new GCounter(deviceId, { counts });
+      counter.increment(amount);
 
-    const updatedState = counter.getState();
-    await db.crdtCounters.put({
-      counterId,
-      counts: updatedState.counts,
-      updatedAt: new Date().toISOString(),
+      const updatedState = counter.getState();
+      await db.crdtCounters.put({
+        counterId,
+        counts: updatedState.counts,
+        updatedAt: new Date().toISOString(),
+      });
+
+      return counter;
     });
-
-    return counter;
   }
 
   /**
@@ -50,8 +53,10 @@ export class CrdtService {
     const local = await this.getCounter(counterId);
 
     try {
+      if (isSimulatedOffline() || (typeof navigator !== 'undefined' && !navigator.onLine)) throw new Error('Offline mode');
       const response = await fetch(`${apiUrl}/api/v1/counters/${counterId}/merge`, {
         method: 'POST',
+        signal: AbortSignal.timeout(10000),
         headers: {
           'Content-Type': 'application/json',
           'X-Device-Id': deviceId,
@@ -66,20 +71,18 @@ export class CrdtService {
       const body = await response.json();
       const remoteState: GCounterState = body.data.state;
 
-      // Merge remote state with local
-      local.merge(remoteState);
-
-      // Persist merged state to Dexie
-      await db.crdtCounters.put({
-        counterId,
-        counts: local.getState().counts,
-        updatedAt: new Date().toISOString(),
+      // Preserve increments committed during the network request.
+      const merged = await db.transaction('rw', db.crdtCounters, async () => {
+        const latest = await this.getCounter(counterId);
+        latest.merge(remoteState);
+        await db.crdtCounters.put({ counterId, counts: latest.getState().counts, updatedAt: new Date().toISOString() });
+        return latest;
       });
 
       return {
         success: true,
-        total: local.value(),
-        state: local.getState(),
+        total: merged.value(),
+        state: merged.getState(),
       };
     } catch (err) {
       console.warn('⚠️ G-Counter sync failed (offline or network error):', err);

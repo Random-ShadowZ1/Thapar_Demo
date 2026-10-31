@@ -34,27 +34,18 @@ export class MetricsService {
     const cursorRecord = await this.database.syncMetadata.get('watermarkCursor');
     const lastSyncRecord = await this.database.syncMetadata.get('lastSyncedAt');
 
-    // 2. Compute Operation Accounting
-    // Count operations by status
-    const pendingCount = pendingOps.filter((op) => op.status === 'pending' || op.status === 'sending').length;
-    const acknowledgedCount = telemetryEvents.filter(
-      (e) => e.eventType === 'PUSH_ACKNOWLEDGED' || e.status === 'success' && e.operationId
-    ).length;
-    const rejectedCount = telemetryEvents.filter(
-      (e) => e.eventType === 'PUSH_FAILED' && e.status === 'failure'
-    ).length;
-    const conflictedCount = allConflicts.length;
-
-    // Total operations registered = sum of all tracked categories
-    // For test scenarios, we can also check if a defined test run logged an operation count
-    const totalCreated = pendingCount + acknowledgedCount + rejectedCount + conflictedCount;
-
+    // A durable creation ledger supplies an independent denominator. Retries and
+    // multiple conflicts for one operation must never inflate the sample count.
+    const ledger = await this.database.operationLedger.toArray();
+    const tracked = new Set(ledger.map(op => op.operationId));
+    const trackedQueue = pendingOps.filter(op => tracked.has(op.operationId));
+    const pendingCount = pendingOps.filter(op => op.status === 'pending' || op.status === 'sending').length;
     const operationAccounting = calculateOperationAccounting({
-      totalCreated,
-      pending: pendingCount,
-      acknowledged: acknowledgedCount,
-      rejected: rejectedCount,
-      conflicted: conflictedCount,
+      totalCreated: ledger.length,
+      pending: trackedQueue.filter(op => op.status === 'pending' || op.status === 'sending').length,
+      acknowledged: ledger.filter(op => op.acknowledged).length,
+      rejected: trackedQueue.filter(op => op.status === 'rejected').length,
+      conflicted: trackedQueue.filter(op => op.status === 'conflict').length,
     });
 
     // 3. Compute Latency Percentiles

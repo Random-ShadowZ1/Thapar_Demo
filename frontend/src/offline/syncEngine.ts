@@ -2,6 +2,7 @@ import { db, type SyncBridgeDatabase } from './db.js';
 import { isSimulatedOffline } from './connectivity.js';
 import type {
   PullChangesResponseData,
+  BootstrapResponseData,
   PushOperationResultData,
 } from '@syncbridge/shared';
 import type { LocalPatient, LocalObservation, SyncEventRecord } from './types.js';
@@ -53,6 +54,49 @@ export class SyncEngine {
     this.database = database;
     this.apiBaseUrl = apiBaseUrl;
     this.clinicId = clinicId;
+  }
+
+  /** Restore server-known records without replacing any locally queued entity. */
+  async bootstrapFromRemote(): Promise<{ patients: number; observations: number }> {
+    if (this.isSyncing) throw new Error('A sync is already running. Try again when it finishes.');
+    if (isSimulatedOffline() || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      throw new Error('Reconnect before downloading synced records.');
+    }
+    this.isSyncing = true;
+    this.notify();
+    try {
+      const response = await fetch(`${this.apiBaseUrl}/api/v1/sync/bootstrap?clinicId=${encodeURIComponent(this.clinicId)}`, {
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) throw new Error(`Recovery failed (HTTP ${response.status}). Local records retained.`);
+      const body: { data: BootstrapResponseData } = await response.json();
+      const { patients, observations, watermarkCursor } = body.data;
+      let restoredPatients = 0;
+      let restoredObservations = 0;
+      await this.database.transaction('rw', [this.database.patients, this.database.observations, this.database.pendingOperations, this.database.syncMetadata], async () => {
+        const queue = await this.database.pendingOperations.toArray();
+        const protectedEntities = new Set(queue.map(op => op.entityId));
+        for (const patient of patients) {
+          if (protectedEntities.has(patient.patientId)) continue;
+          await this.database.patients.put({ ...patient, syncStatus: 'synced' });
+          restoredPatients++;
+        }
+        for (const observation of observations) {
+          if (protectedEntities.has(observation.observationId)) continue;
+          await this.database.observations.put({ ...observation, syncStatus: 'synced' });
+          restoredObservations++;
+        }
+        // A skipped dirty record still needs delta replay after its queue is settled.
+        // Advancing past it here would lose remote fields not included in local edits.
+        if (queue.length === 0) {
+          await this.database.syncMetadata.put({ key: 'watermarkCursor', value: watermarkCursor, updatedAt: new Date().toISOString() });
+        }
+      });
+      return { patients: restoredPatients, observations: restoredObservations };
+    } finally {
+      this.isSyncing = false;
+      this.notify();
+    }
   }
 
   /**
@@ -275,10 +319,11 @@ export class SyncEngine {
         if (result.status === 'applied' || result.status === 'duplicate') {
           await this.database.transaction(
             'rw',
-            [this.database.patients, this.database.observations, this.database.pendingOperations],
+            [this.database.patients, this.database.observations, this.database.pendingOperations, this.database.operationLedger],
             async () => {
               // Safe deletion from outbox now that server has acknowledged it
               await this.database.pendingOperations.delete(operation.operationId);
+              await this.database.operationLedger.put({ operationId: operation.operationId, acknowledged: true, createdAt: operation.createdAtClient });
 
               if (operation.entityType === 'patient') {
                 const patient = await this.database.patients.get(operation.entityId);

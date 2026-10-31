@@ -5,6 +5,7 @@ import { env } from './config/env.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { syncRouter } from './modules/sync/sync.routes.js';
 import { conflictRouter } from './modules/conflicts/conflict.routes.js';
+import { orsetRouter } from './modules/crdt/orset.routes.js';
 import { counterRouter } from './modules/crdt/counter.routes.js';
 import { demoRouter } from './modules/demo/demo.routes.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
@@ -45,6 +46,7 @@ export function createApp(): Express {
   apiV1Router.use('/sync', syncRouter);
   apiV1Router.use('/conflicts', conflictRouter);
   apiV1Router.use('/counters', counterRouter);
+  apiV1Router.use('/orsets', orsetRouter);
   apiV1Router.use('/demo', demoRouter);
 
   app.use('/api/v1', apiV1Router);

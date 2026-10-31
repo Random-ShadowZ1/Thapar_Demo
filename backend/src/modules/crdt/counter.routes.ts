@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { GCounter, type GCounterState } from '@syncbridge/shared';
 import { CounterModel } from './counter.model.js';
+import { mergeWithRetry } from './mergeWithRetry.js';
 import { env } from '../../config/env.js';
 
 export const counterRouter = Router();
@@ -74,28 +75,31 @@ counterRouter.post(
 
       const incomingState: GCounterState = parseResult.data.state;
 
-      // Find or create
-      let doc = await CounterModel.findOne({ clinicId, counterId });
-      const currentCounts: Record<string, number> = doc
-        ? doc.counts instanceof Map
-          ? Object.fromEntries(doc.counts)
-          : (doc.counts as unknown as Record<string, number>) || {}
-        : {};
+      const mergedState = await mergeWithRetry(async () => {
+        // Find or create
+        let doc = await CounterModel.findOne({ clinicId, counterId });
+        const currentCounts: Record<string, number> = doc
+          ? doc.counts instanceof Map
+            ? Object.fromEntries(doc.counts)
+            : (doc.counts as unknown as Record<string, number>) || {}
+          : {};
 
-      const currentState: GCounterState = { counts: currentCounts };
-      const mergedState = GCounter.mergeStates(currentState, incomingState);
+        const currentState: GCounterState = { counts: currentCounts };
+        const mergedState = GCounter.mergeStates(currentState, incomingState);
 
-      if (!doc) {
-        doc = new CounterModel({
-          clinicId,
-          counterId,
-          counts: mergedState.counts,
-        });
-      } else {
-        doc.counts = new Map(Object.entries(mergedState.counts));
-      }
+        if (!doc) {
+          doc = new CounterModel({
+            clinicId,
+            counterId,
+            counts: mergedState.counts,
+          });
+        } else {
+          doc.counts = new Map(Object.entries(mergedState.counts));
+        }
 
-      await doc.save();
+        await doc.save();
+        return mergedState;
+      });
 
       const finalCounter = new GCounter('server', mergedState);
 

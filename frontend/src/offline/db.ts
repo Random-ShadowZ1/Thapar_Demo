@@ -22,6 +22,8 @@ export class SyncBridgeDatabase extends Dexie {
   syncEvents!: Table<SyncEventRecord, number>;
   telemetryEvents!: Table<TelemetryEvent, number>;
   testExecutions!: Table<TestExecutionRecord, number>;
+  crdtSets!: Table<{ setId: string; state: import('@syncbridge/shared').ORSetState<string>; updatedAt: string }, string>;
+  operationLedger!: Table<{ operationId: string; acknowledged: boolean; createdAt: string }, string>;
   crdtCounters!: Table<CrdtCounterRecord, string>;
 
   constructor(databaseName = 'syncbridge_offline_db_v1') {
@@ -50,6 +52,16 @@ export class SyncBridgeDatabase extends Dexie {
     // Schema version 4 adds non-clinical CRDT state storage
     this.version(4).stores({
       crdtCounters: 'counterId, updatedAt',
+    });
+
+    this.version(5).stores({
+      crdtSets: 'setId, updatedAt',
+      operationLedger: 'operationId, createdAt',
+    }).upgrade(async tx => {
+      const operations = await tx.table('pendingOperations').toArray();
+      await tx.table('operationLedger').bulkPut(operations.map(op => ({
+        operationId: op.operationId, acknowledged: false, createdAt: op.createdAtClient,
+      })));
     });
   }
 }

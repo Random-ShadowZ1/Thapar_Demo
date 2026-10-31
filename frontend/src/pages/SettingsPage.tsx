@@ -10,6 +10,8 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { seedLocalDatabaseWithFixtures } from '../offline/fixtures.js';
+import { StorageInspector } from '../components/common/StorageInspector.js';
+import { syncEngine } from '../offline/syncEngine.js';
 import { db } from '../offline/db.js';
 import { getDeviceId } from '../offline/deviceId.js';
 
@@ -34,6 +36,16 @@ interface BackendStatus {
 
 export const SettingsPage: React.FC = () => {
   const deviceId = getDeviceId();
+  const [recovering, setRecovering] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState('');
+  const recover = async () => {
+    setRecovering(true);
+    try {
+      const result = await syncEngine.bootstrapFromRemote();
+      setRecoveryMessage(`Downloaded ${result.patients} patients and ${result.observations} observations. Locally queued records were preserved.`);
+    } catch (error) { setRecoveryMessage(error instanceof Error ? error.message : 'Recovery failed'); }
+    finally { setRecovering(false); }
+  };
 
   const [storageEstimate, setStorageEstimate] = useState<{
     usage?: number;
@@ -111,11 +123,14 @@ export const SettingsPage: React.FC = () => {
         'Are you sure you want to restore the local Dexie IndexedDB with initial development baseline?'
       )
     ) {
-      await db.patients.clear();
-      await db.observations.clear();
-      await db.pendingOperations.clear();
-      await db.conflicts.clear();
-      await seedLocalDatabaseWithFixtures();
+      await db.transaction('rw', db.tables, async () => {
+        for (const table of db.tables) {
+          if (table.name !== 'syncMetadata') await table.clear();
+        }
+        await db.syncMetadata.delete('watermarkCursor');
+        await db.syncMetadata.delete('lastSyncedAt');
+        await seedLocalDatabaseWithFixtures();
+      });
       alert('Local IndexedDB successfully restored to fixture baseline.');
     }
   };
@@ -143,7 +158,7 @@ export const SettingsPage: React.FC = () => {
               <Smartphone className="w-4 h-4 text-emerald-600" />
               Persistent Device Identity
             </h3>
-            <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Authenticated Node</span>
+            <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Demo device · No login</span>
           </div>
 
           <div className="space-y-3 text-xs text-slate-600">
@@ -230,6 +245,14 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+        <h3 className="text-sm font-bold">Recover synced records on this device</h3>
+        <p className="text-xs text-slate-500">Download server-known patients and observations. Local queued records are preserved. Unsent records on a lost device and the separate CRDT demos are not included.</p>
+        <button onClick={recover} disabled={recovering} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{recovering ? 'Downloading…' : 'Download synced records'}</button>
+        {recoveryMessage && <p role="status" className="text-xs text-slate-600">{recoveryMessage}</p>}
+      </section>
+      <StorageInspector />
 
       {/* Backend & Database Configuration Status */}
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">

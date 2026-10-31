@@ -168,27 +168,12 @@ test('Part C — Device Loss Recovery & Cold-Start Bootstrap', async (t) => {
     assert.strictEqual(deviceBPatientsInitial, 0, 'New Device B must be empty initially');
     assert.strictEqual(deviceBObsInitial, 0);
 
-    // Device B executes bootstrap snapshot endpoint
-    const bootstrapRes = await fetch(`${apiUrl}/api/v1/sync/bootstrap?clinicId=${encodeURIComponent(clinicId)}`);
-    assert.ok(bootstrapRes.ok, 'Bootstrap endpoint must return 200');
-
-    const bootstrapBody = await bootstrapRes.json();
-    const { patients: bootstrapPatients, observations: bootstrapObservations } = bootstrapBody.data;
-
-    // Restore canonical records into Device B's IndexedDB
-    for (const remotePat of bootstrapPatients) {
-      await deviceBDb.patients.put({
-        ...remotePat,
-        syncStatus: 'synced',
-      });
-    }
-
-    for (const remoteObs of bootstrapObservations) {
-      await deviceBDb.observations.put({
-        ...remoteObs,
-        syncStatus: 'synced',
-      });
-    }
+    // Exercise the same atomic recovery method exposed in Device & storage.
+    const recoveryEngine = new SyncEngine(deviceBDb, apiUrl, clinicId);
+    const restored = await recoveryEngine.bootstrapFromRemote();
+    assert.ok(restored.patients > 0);
+    assert.ok(restored.observations > 0);
+    assert.ok(await deviceBDb.syncMetadata.get('watermarkCursor'));
 
     // Verify Device B restored the exact patient and vitals observation
     const restoredPatient = await deviceBDb.patients.get(patId);

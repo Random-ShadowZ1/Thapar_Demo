@@ -147,9 +147,10 @@ export async function createPatient(input: CreatePatientInput): Promise<string> 
   };
 
   // Atomic transaction across patients and pendingOperations
-  await db.transaction('rw', db.patients, db.pendingOperations, async () => {
+  await db.transaction('rw', db.patients, db.pendingOperations, db.operationLedger, async () => {
     await db.patients.put(newPatient);
     await db.pendingOperations.put(operation);
+    await db.operationLedger.put({ operationId, acknowledged: false, createdAt: now });
   });
 
   return patientId;
@@ -209,9 +210,10 @@ export async function updatePatient(
     hlc: getLocalHlc().now(),
   };
 
-  await db.transaction('rw', db.patients, db.pendingOperations, async () => {
+  await db.transaction('rw', db.patients, db.pendingOperations, db.operationLedger, async () => {
     await db.patients.put(updatedPatient);
     await db.pendingOperations.put(operation);
+    await db.operationLedger.put({ operationId, acknowledged: false, createdAt: now });
   });
 }
 
@@ -258,9 +260,10 @@ export async function deletePatient(patientId: string): Promise<void> {
     hlc: getLocalHlc().now(),
   };
 
-  await db.transaction('rw', db.patients, db.pendingOperations, async () => {
+  await db.transaction('rw', db.patients, db.pendingOperations, db.operationLedger, async () => {
     await db.patients.put(softDeletedPatient);
     await db.pendingOperations.put(operation);
+    await db.operationLedger.put({ operationId, acknowledged: false, createdAt: now });
   });
 }
 
@@ -317,9 +320,10 @@ export async function addObservation(input: AddObservationInput): Promise<string
     hlc: getLocalHlc().now(),
   };
 
-  await db.transaction('rw', db.observations, db.pendingOperations, async () => {
+  await db.transaction('rw', db.observations, db.pendingOperations, db.operationLedger, async () => {
     await db.observations.put(newObs);
     await db.pendingOperations.put(operation);
+    await db.operationLedger.put({ operationId, acknowledged: false, createdAt: now });
   });
 
   return observationId;

@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import dotenv from 'dotenv';
+import { ORSet } from '../../shared/dist/crdt/orset.js';
 import { GCounter } from '../../shared/dist/crdt/gcounter.js';
 
 // Pre-load backend environment variables
@@ -33,11 +34,13 @@ test('Distributed CRDT — Multi-Replica Synchronization via Backend API', async
   const { env } = await import('../../backend/src/config/env.js');
   const { CounterModel } = await import('../../backend/src/modules/crdt/counter.model.js');
 
+  const { ORSetModel } = await import('../../backend/src/modules/crdt/orset.routes.js');
   const app = createApp();
   let server: http.Server;
   let backendPort: number;
 
   await connectDB();
+  await Promise.all([CounterModel.init(), ORSetModel.init()]);
 
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', () => {
@@ -52,7 +55,8 @@ test('Distributed CRDT — Multi-Replica Synchronization via Backend API', async
   const clinicId = env.DEMO_CLINIC_ID;
 
   t.after(async () => {
-    await CounterModel.deleteMany({ counterId: testCounterId });
+    await CounterModel.deleteMany({ counterId: { $in: [testCounterId, `${testCounterId}-parallel`] } });
+    await ORSetModel.deleteMany({ setId: testCounterId });
     server.close();
     await disconnectDB();
   });
@@ -129,5 +133,39 @@ test('Distributed CRDT — Multi-Replica Synchronization via Backend API', async
     assert.strictEqual(dbCounts['worker-device-A'], 4);
     assert.strictEqual(dbCounts['worker-device-B'], 3);
   });
+  await t.test('Concurrent counter merges retain every independent replica', async () => {
+    const responses = await Promise.all(Array.from({ length: 8 }, (_, index) => fetch(`${apiUrl}/api/v1/counters/${testCounterId}-parallel/merge`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Clinic-Id': clinicId },
+      body: JSON.stringify({ state: { counts: { [`replica-${index}`]: 1 } } }),
+    })));
+    for (const response of responses) assert.equal(response.status, 200);
+    const result = await fetch(`${apiUrl}/api/v1/counters/${testCounterId}-parallel?clinicId=${clinicId}`).then(r => r.json());
+    assert.equal(result.data.total, 8);
+  });
+  await t.test('OR-Set concurrent remove/add converges and repeated merges are idempotent', async () => {
+    const a = new ORSet<string>('A');
+    a.add('Camp');
+    const b = new ORSet<string>('B', a.getState());
+    a.remove('Camp');
+    b.add('Camp');
+    b.add('School');
+    const merge = async (state: ReturnType<typeof a.getState>) => {
+      const response = await fetch(`${apiUrl}/api/v1/orsets/${testCounterId}/merge`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Clinic-Id': clinicId }, body: JSON.stringify({ state }),
+      });
+      assert.equal(response.status, 200);
+      return (await response.json()).data;
+    };
+    await Promise.all([merge(a.getState()), merge(b.getState())]);
+    const result = await merge(a.getState());
+    assert.deepEqual(result.values.sort(), ['Camp', 'School']);
+    assert.equal((await merge(result.state)).state.addSet.length, result.state.addSet.length);
+    const invalid = await fetch(`${apiUrl}/api/v1/orsets/${testCounterId}/merge`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: { addSet: [{ element: 'x', tag: 'same' }, { element: 'y', tag: 'same' }], removeSet: [] } }),
+    });
+    assert.equal(invalid.status, 400);
+  });
+
 });
 

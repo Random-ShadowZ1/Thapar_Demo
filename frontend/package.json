@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "tsx --test src/tests/repository.test.ts src/tests/syncEngine.test.ts src/tests/telemetry.test.ts"
+    "test": "tsx --test src/tests/repository.test.ts src/tests/syncEngine.test.ts src/tests/telemetry.test.ts src/tests/demoReliability.test.ts"
   },
   "dependencies": {
     "@syncbridge/shared": "*",
