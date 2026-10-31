@@ -1,14 +1,10 @@
 /**
  * Accurate Connectivity & Backend Reachability Service
  * 
- * BIOS PS05 Phase 2 Specification:
- * - Does not rely exclusively on navigator.onLine.
- * - Actively probes backend with lightweight AbortController timeout.
- * - Accurately distinguishes:
- *     1. Browser appears offline (no network interface)
- *     2. Backend unreachable (network active, but API server down)
- *     3. Backend reachable (API responded)
- * - Highlights that Synchronization protocol is not yet active (no fake sync).
+ * Supports:
+ * 1. Native browser offline (DevTools or disconnected WiFi)
+ * 2. Active backend probe via AbortController
+ * 3. In-App Demo Simulation Toggle ("Go Offline" / "Go Online")
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -24,6 +20,27 @@ export interface ReachabilityResult {
   statusCode?: number;
   error?: string;
   timestamp: string;
+  isSimulatedOffline: boolean;
+}
+
+let simulatedOffline = typeof window !== 'undefined'
+  ? window.sessionStorage.getItem('syncbridge_simulate_offline') === 'true'
+  : false;
+
+const listeners = new Set<(isOffline: boolean) => void>();
+
+export function isSimulatedOffline(): boolean {
+  return simulatedOffline;
+}
+
+export function setSimulatedOffline(value: boolean): void {
+  simulatedOffline = value;
+  if (typeof window !== 'undefined') {
+    window.sessionStorage.setItem('syncbridge_simulate_offline', String(value));
+  }
+  for (const listener of listeners) {
+    listener(value);
+  }
 }
 
 /**
@@ -32,17 +49,29 @@ export interface ReachabilityResult {
 export async function checkBackendReachability(timeoutMs = 2500): Promise<ReachabilityResult> {
   const now = new Date().toISOString();
 
-  // 1. Check browser-level network status first
+  // 1. Check in-app simulation toggle
+  if (simulatedOffline) {
+    return {
+      status: 'browser_offline',
+      reachable: false,
+      error: 'Simulated offline mode enabled by user',
+      timestamp: now,
+      isSimulatedOffline: true,
+    };
+  }
+
+  // 2. Check browser-level network status
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return {
       status: 'browser_offline',
       reachable: false,
       error: 'Browser network interface reports offline',
       timestamp: now,
+      isSimulatedOffline: false,
     };
   }
 
-  // 2. Active HTTP probe with timeout
+  // 3. Active HTTP probe with timeout
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -54,12 +83,12 @@ export async function checkBackendReachability(timeoutMs = 2500): Promise<Reacha
     });
     clearTimeout(timer);
 
-    // If backend answered (even if non-200), the network reachability to server is proven
     return {
       status: 'backend_reachable',
       reachable: true,
       statusCode: response.status,
       timestamp: now,
+      isSimulatedOffline: false,
     };
   } catch (err: unknown) {
     clearTimeout(timer);
@@ -69,18 +98,22 @@ export async function checkBackendReachability(timeoutMs = 2500): Promise<Reacha
       reachable: false,
       error: message,
       timestamp: now,
+      isSimulatedOffline: false,
     };
   }
 }
 
 /**
- * Reactive React hook monitoring browser and backend reachability.
+ * Reactive React hook monitoring browser, backend reachability, and simulation mode.
  */
 export function useConnectivity(pollIntervalMs = 15000) {
   const [result, setResult] = useState<ReachabilityResult>({
-    status: typeof navigator !== 'undefined' && !navigator.onLine ? 'browser_offline' : 'backend_unreachable',
+    status: simulatedOffline || (typeof navigator !== 'undefined' && !navigator.onLine)
+      ? 'browser_offline'
+      : 'backend_unreachable',
     reachable: false,
     timestamp: new Date().toISOString(),
+    isSimulatedOffline: simulatedOffline,
   });
   const [isChecking, setIsChecking] = useState<boolean>(false);
 
@@ -91,9 +124,17 @@ export function useConnectivity(pollIntervalMs = 15000) {
     setIsChecking(false);
   }, []);
 
-  useEffect(() => {
-    // Initial check
+  const toggleSimulatedOffline = useCallback(() => {
+    const nextState = !simulatedOffline;
+    setSimulatedOffline(nextState);
     checkNow();
+  }, [checkNow]);
+
+  useEffect(() => {
+    checkNow();
+
+    const handleSimulationChange = () => checkNow();
+    listeners.add(handleSimulationChange);
 
     const handleOnline = () => checkNow();
     const handleOffline = () => {
@@ -101,16 +142,17 @@ export function useConnectivity(pollIntervalMs = 15000) {
         status: 'browser_offline',
         reachable: false,
         timestamp: new Date().toISOString(),
+        isSimulatedOffline: simulatedOffline,
       });
     };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
-    // Periodic reachability heartbeat
     const interval = setInterval(checkNow, pollIntervalMs);
 
     return () => {
+      listeners.delete(handleSimulationChange);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       clearInterval(interval);
@@ -121,7 +163,6 @@ export function useConnectivity(pollIntervalMs = 15000) {
     ...result,
     isChecking,
     checkNow,
-    syncEngineStatus: 'Synchronization not yet implemented (Phase 2 Local Mode)',
+    toggleSimulatedOffline,
   };
 }
-

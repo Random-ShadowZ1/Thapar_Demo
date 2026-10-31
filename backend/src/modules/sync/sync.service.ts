@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import { PatientModel, type PatientDocument } from '../patients/patient.model.js';
-import { ObservationModel, type ObservationDocument } from '../observations/observation.model.js';
+import { PatientModel } from '../patients/patient.model.js';
+import { ObservationModel } from '../observations/observation.model.js';
 import { SyncReceiptModel } from './receipt.model.js';
 import { ChangeLogModel } from './changeLog.model.js';
 import { ConflictModel } from '../conflicts/conflict.model.js';
@@ -35,7 +35,7 @@ export class SyncService {
    * Processes an incoming SyncOperation with full idempotency and conflict checks.
    */
   async processPushOperation(operation: SyncOperation): Promise<PushResult> {
-    const { clinicId, operationId, deviceId, entityId, entityType, kind, baseRevision } = operation;
+    const { clinicId, operationId, kind } = operation;
     const payloadHash = JSON.stringify(operation.changes || {});
 
     // 1. Idempotency Check: Check if receipt already exists

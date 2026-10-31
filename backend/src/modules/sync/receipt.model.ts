@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import type { SyncEntityType, SyncOperationKind, SyncOperationStatus } from '@syncbridge/shared';
+import type { SyncEntityType, SyncOperationKind } from '@syncbridge/shared';
 
 export interface SyncReceiptDocument extends Document {
   clinicId: string;

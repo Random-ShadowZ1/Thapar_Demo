@@ -197,6 +197,29 @@ export const AppLayout: React.FC = () => {
               <span>{isSyncing ? 'Syncing...' : syncFeedback || 'Sync Now'}</span>
             </button>
 
+            {/* Offline Simulator Switch */}
+            <button
+              onClick={connectivity.toggleSimulatedOffline}
+              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md border transition-all ${
+                connectivity.isSimulatedOffline
+                  ? 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+              title="Click to toggle between online and simulated offline mode"
+            >
+              {connectivity.isSimulatedOffline ? (
+                <>
+                  <WifiOff className="w-3.5 h-3.5 text-rose-600" />
+                  <span>Simulated: Offline</span>
+                </>
+              ) : (
+                <>
+                  <Wifi className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Simulate Offline</span>
+                </>
+              )}
+            </button>
+
             {/* Accurate 3-State Network Reachability Pill */}
             {connectivity.status === 'backend_reachable' ? (
               <div

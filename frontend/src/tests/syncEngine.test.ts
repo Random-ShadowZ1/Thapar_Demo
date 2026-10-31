@@ -2,19 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import dotenv from 'dotenv';
 import 'fake-indexeddb/auto';
 import { SyncBridgeDatabase } from '../offline/db.js';
 import { SyncEngine } from '../offline/syncEngine.js';
-import { createApp } from '../../../backend/src/app.js';
-import { connectDB, disconnectDB } from '../../../backend/src/config/db.js';
-import { env } from '../../../backend/src/config/env.js';
-import { PatientModel } from '../../../backend/src/modules/patients/patient.model.js';
-import { ConflictModel } from '../../../backend/src/modules/conflicts/conflict.model.js';
-import { SyncReceiptModel } from '../../../backend/src/modules/sync/receipt.model.js';
-import { ChangeLogModel } from '../../../backend/src/modules/sync/changeLog.model.js';
 import type { LocalPatient, PendingOperation } from '../offline/types.js';
 
+// Pre-load backend environment variables so connectDB connects to the Atlas cluster
+dotenv.config({ path: path.resolve(process.cwd(), '../backend/.env') });
+
 test('Phase 3: Multi-Worker Bidirectional Replication, Delta Pull, and Isolation', async (t) => {
+  const { createApp } = await import('../../../backend/src/app.js');
+  const { connectDB, disconnectDB } = await import('../../../backend/src/config/db.js');
+  const { env } = await import('../../../backend/src/config/env.js');
+  const { PatientModel } = await import('../../../backend/src/modules/patients/patient.model.js');
+  const { ConflictModel } = await import('../../../backend/src/modules/conflicts/conflict.model.js');
+  const { SyncReceiptModel } = await import('../../../backend/src/modules/sync/receipt.model.js');
+  const { ChangeLogModel } = await import('../../../backend/src/modules/sync/changeLog.model.js');
+
   const app = createApp();
   let server: http.Server;
   let port: number;

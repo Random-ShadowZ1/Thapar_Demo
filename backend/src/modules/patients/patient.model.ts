@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import type { Patient as IPatient, RiskTag } from '@syncbridge/shared';
+import type { Patient as IPatient } from '@syncbridge/shared';
 
 export interface PatientDocument extends Omit<IPatient, 'createdAt' | 'updatedAt'>, Document {
   createdAt: Date;

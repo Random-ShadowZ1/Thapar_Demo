@@ -1,7 +1,7 @@
-# SyncBridge — Phase 2 Engineering Progress Report
+# SyncBridge — Phase 3 Engineering Progress Report
 
 > **Project:** Offline-First Sync for Last-Mile Health and Education (BIOS Hackathon PS05)  
-> **Phase:** 2 (Genuine Offline-First Local Data Management)  
+> **Phase:** 3 (End-to-End Bidirectional Synchronization & Conflict Resolution)  
 > **Updated:** 31 October 2026  
 > **Design Baseline:** `BIOS_PS05_MASTER_BLUEPRINT.md`  
 > **API Contracts:** `docs/API_CONTRACT.md`
@@ -13,172 +13,163 @@
 | Component | Status | Implementation Details / Scope |
 |---|---|---|
 | **Repository Structure** | ✅ **COMPLETE** | Modular monorepo with `backend/`, `frontend/`, `shared/`, `docs/`, workspaces, strict `.gitignore`. |
-| **Shared Contracts** | ✅ **COMPLETE** | Canonical TypeScript interfaces for `Patient`, `Observation`, `SyncOperation`, `SyncStatus`, `Conflict`, `APIResponse` in `@syncbridge/shared`. |
+| **Shared Contracts** | ✅ **COMPLETE** | Canonical TypeScript interfaces for `Patient`, `Observation`, `SyncOperation`, `SyncStatus`, `Conflict`, `ChangeLogItem`, `ResolveConflictRequest` in `@syncbridge/shared`. |
 | **Backend Express Server** | ✅ **COMPLETE** | Express, Helmet, CORS allowlist, Zod environment validation, central error handling, API v1 routing. |
-| **Liveness Probe (`/health`)**| ✅ **COMPLETE** | Returns process uptime, environment, and 200 OK without database dependency. |
-| **Readiness Probe (`/ready`)**| ✅ **COMPLETE** | Queries Mongoose connection state; reports `connected` (200) or `unconfigured`/`disconnected` (503). Never mocks MongoDB with in-memory replacement. Connected to live MongoDB Atlas cluster (`syncbridge`). |
-| **Domain Models & Seed** | ✅ **COMPLETE** | Mongoose schemas for `Patient` and `Observation` with stable UUID identifiers, compound unique indexes `(clinicId, patientId)`, `revision`, `fieldRevisions`, and `deletedAt` tombstones. Idempotent seed script (`npm run seed:demo`) with 12 fictional patients and 7 observations. |
-| **Dexie.js IndexedDB Integration** | ✅ **COMPLETE** | Client IndexedDB (`syncbridge_offline_db`) managed via Dexie.js v4 with typed tables: `patients`, `observations`, `pendingOperations`, `conflicts`, and `syncMetadata`. Reactive UI updates via `dexie-react-hooks` (`useLiveQuery`). |
-| **Persistent Device Identity** | ✅ **COMPLETE** | Stable device ID generated once upon initial setup (`dev_<uuid>`), persisted synchronously to `localStorage` and asynchronously to IndexedDB `syncMetadata`. Survives page reloads and browser restarts; isolated across browser profiles. |
-| **Local Data Repository** | ✅ **COMPLETE** | Clean repository abstraction (`repository.ts`) exposing `getAllPatients`, `getPatientById`, `createPatient`, `updatePatient`, `deletePatient`, `getPatientObservations`, `addObservation`, `getPendingOperations`, and `getLastLocalModification`. React components never touch Dexie tables directly. |
-| **Atomic Local Transactions** | ✅ **COMPLETE** | Every patient mutation executes within a Dexie atomic transaction (`db.transaction('rw', ...)`). The local entity update and the outbox `SyncOperation` write commit together or roll back on failure. |
-| **Persistent Operation Queue** | ✅ **COMPLETE** | Every mutation creates a durable `SyncOperation` in the `pendingOperations` table. The `operationId` is generated once at user action time and remains immutable across retries. |
-| **Soft Delete / Tombstones** | ✅ **COMPLETE** | Local deletion sets `deletedAt` timestamp and marks `SyncOperation` with kind `PATIENT_DELETE`. Active list views filter out tombstones while preserving synchronization capability. |
-| **Accurate Connectivity Probe** | ✅ **COMPLETE** | 3-state network connectivity monitor (`browser_offline`, `backend_unreachable`, `backend_reachable`) using timeout-guarded `fetch` to backend `/health`. Does not assume online merely from `navigator.onLine`. |
-| **React UI Integration** | ✅ **COMPLETE** | Real IndexedDB-driven CRUD across Patients, Observations, Sync Lab, Dashboard, and Settings pages. Live queries immediately react to local transactions without waiting for network responses. |
-| **Replication Protocol** | ⏳ **PENDING (Phase 3)** | Server push processing (`POST /api/v1/sync/push`), idempotency receipts, and pull change-log delta stream (`GET /api/v1/sync/pull`). |
-| **Conflict Resolution Engine**| ⏳ **PENDING (Phase 3)** | Server-side field revision comparisons and conflict resolution commit API (`/conflicts/:id/resolve`). |
-| **CRDTs / HLC** | ⏳ **PENDING (Phase 3/Stretch)** | Grow-only counter (G-counter) for non-clinical form submissions; Hybrid Logical Clock timestamps. |
+| **Liveness & Readiness**| ✅ **COMPLETE** | `GET /health` (process liveness) and `GET /ready` (MongoDB Atlas connectivity). Connected to live Atlas database `syncbridge`. |
+| **Domain Models & Seed** | ✅ **COMPLETE** | Mongoose schemas for `Patient`, `Observation`, `SyncReceipt`, `ChangeLog`, `SyncSequence`, and `Conflict`. Idempotent seeder (`npm run seed:demo`) populated with 12 fictional patients and 7 observations. |
+| **Dexie.js Offline DB** | ✅ **COMPLETE** | Client IndexedDB with typed tables: `patients`, `observations`, `pendingOperations`, `conflicts`, `syncMetadata`, and `syncEvents`. Reactive UI updates via `useLiveQuery`. |
+| **Persistent Device ID** | ✅ **COMPLETE** | Stable device ID generated once (`dev_<uuid>`), persisted synchronously to `localStorage` and asynchronously to `syncMetadata`. Profile-isolated and restart-proof. |
+| **Atomic Transactions** | ✅ **COMPLETE** | Local entity updates and `SyncOperation` outbox entries commit together in Dexie `db.transaction('rw', ...)`. Rolls back completely on failure. |
+| **Sync Push Protocol** | ✅ **COMPLETE** | `POST /api/v1/sync/push` validates payloads, checks idempotency receipts, evaluates field revisions, applies safe mutations, detects conflicts, and appends to change log. |
+| **Idempotency & Replay** | ✅ **COMPLETE** | Compound unique index `{ clinicId: 1, operationId: 1 }` on `SyncReceiptModel`. Duplicate submissions with same payload return stored receipt; altered payloads return `409 IDEMPOTENCY_KEY_REUSED`. |
+| **Field-Level Merging** | ✅ **COMPLETE** | Non-overlapping concurrent edits (e.g. Worker A edits phone, Worker B edits address) are merged and preserved without data loss (Case A). |
+| **Conflict Detection** | ✅ **COMPLETE** | Overlapping conflicting edits (Case B) and delete-vs-edit collisions (Case C) surface explicit `Conflict` records with server and proposed values. Never silently overwritten. |
+| **Delta Pull Protocol** | ✅ **COMPLETE** | `GET /api/v1/sync/pull` returns changes newer than the supplied sequence cursor with bounded pagination (`limit`, `nextCursor`, `hasMore`). |
+| **Conflict Resolution API** | ✅ **COMPLETE** | `POST /api/v1/conflicts/:conflictId/resolve` applies clinical reviewer decisions (`keepServer`, `useProposed`, `customValue`), bumps revision, updates change-log, and closes conflict. |
+| **Frontend Sync Engine** | ✅ **COMPLETE** | Dedicated service (`syncEngine.ts`) with concurrency mutex, push loop, pull loop, protected local unsynced edits, periodic sync timer, and online event triggers. |
+| **Sync Lab & Telemetry** | ✅ **COMPLETE** | Live counts for Applied, Duplicates, Conflicts, and Failures, plus real-time audit log from `db.syncEvents`. Real data only. |
+| **Service Worker & PWA** | ✅ **COMPLETE** | `vite-plugin-pwa` precaches application shell and static assets for offline navigation. Denies API caching to ensure clinical records are read solely from IndexedDB. |
+| **CRDTs / HLC** | ⏳ **PENDING (Phase 4/Stretch)** | Grow-only counter (G-counter) for non-clinical forms; Hybrid Logical Clock timestamps. |
 
 ---
 
-## 2. Dexie.js & IndexedDB Architecture
+## 2. Synchronization Architecture & Protocols
 
-### Database Connection (`frontend/src/offline/db.ts`)
-* **Database Name:** `syncbridge_offline_db`
-* **Version:** 1
-* **Engine:** Dexie.js (v4.0.11), wrapping native browser IndexedDB.
-* **Schema Definition:**
-  ```typescript
-  export class SyncBridgeDatabase extends Dexie {
-    patients!: Table<LocalPatient, string>;
-    observations!: Table<LocalObservation, string>;
-    pendingOperations!: Table<SyncOperation, string>;
-    conflicts!: Table<Conflict, string>;
-    syncMetadata!: Table<SyncMetadata, string>;
+### 2.1 Push Replication (`POST /api/v1/sync/push`)
+* **Endpoint:** `POST /api/v1/sync/push`
+* **Validation:** Zod schema validation ensuring `operationId`, `deviceId`, `clinicId`, `entityId`, `entityType`, `kind`, `baseRevision`, and `changes` are present and valid.
+* **Idempotency Engine:**
+  1. Checks `SyncReceiptModel` for matching `(clinicId, operationId)`.
+  2. If found with identical `payloadHash`: returns stored receipt with `status: "duplicate"`.
+  3. If found with altered payload: returns `409 IDEMPOTENCY_KEY_REUSED`.
+  4. If new: executes mutation, generates sequence cursor, writes change-log, commits receipt, and returns `status: "applied"` or `status: "conflict"`.
 
-    constructor() {
-      super('syncbridge_offline_db');
-      this.version(1).stores({
-        patients: 'patientId, clinicId, referenceCode, fullName, status, syncStatus, createdAt, updatedAt, deletedAt',
-        observations: 'observationId, patientId, clinicId, observationType, observedAt',
-        pendingOperations: 'operationId, clinicId, entityType, entityId, status, createdAt',
-        conflicts: 'conflictId, patientId, status, detectedAt',
-        syncMetadata: 'key',
-      });
-    }
-  }
-  ```
-* **Reactive Queries:** React components subscribe to IndexedDB tables using `useLiveQuery` from `dexie-react-hooks`. Any transactional write to `patients`, `observations`, or `pendingOperations` immediately re-renders connected components without requiring manual event dispatching, global state refreshes, or HTTP polling.
+### 2.2 Field-Level Revision Merging & Conflict Detection
+* **Case A (Safe Non-Overlapping Merge):**
+  - Worker A updates `phone` based on `baseRevision: 1`. Server revision advances to 2 (`fieldRevisions.phone = 2`).
+  - Worker B updates `address` based on `baseRevision: 1`. Server inspects `fieldRevisions.address` (1 <= 1). Safe!
+  - Server revision advances to 3 (`fieldRevisions.address = 3`).
+  - Both changes are preserved in the canonical record.
+* **Case B (Overlapping Field Collision):**
+  - Worker A updates `village` to `"Kalka North"` based on `baseRevision: 3`. Server rev becomes 4.
+  - Worker B updates `village` to `"Pinjore South"` based on `baseRevision: 3`.
+  - Server detects `fieldRevisions.village (4) > baseRevision (3)` and `canonical !== proposed`.
+  - Returns `status: "conflict"` with conflict details. Creates a durable `Conflict` record in MongoDB. Worker A's value is preserved and not overwritten.
+* **Case C (Delete-vs-Edit Collision):**
+  - Worker A soft-deletes a patient.
+  - Worker B pushes an edit created while offline based on prior revision.
+  - Server detects `patient.deletedAt !== null` and `patient.revision > baseRevision`.
+  - Explicit conflict is surfaced on `deletedAt`; the valid edit is never silently discarded.
 
----
+### 2.3 Monotonic Sequencer & Delta Pull (`GET /api/v1/sync/pull`)
+* **Sequencer:** `SyncSequenceModel` allocates gap-free integer sequence numbers (`1, 2, 3...`) per clinic using atomic `$inc`.
+* **Change Log:** `ChangeLogModel` records every accepted change with `{ changeId, sequence, clinicId, entityType, entityId, action, record, revision, committedAt }`.
+* **Pull Execution:** Client passes `cursor` (e.g. `5`). Server queries `sequence: { $gt: 5 }` ordered by `sequence: 1` with batch `limit`.
+* **Consistent Watermark:** `GET /api/v1/sync/bootstrap` returns the current allocated sequence as `watermarkCursor`.
 
-## 3. Offline CRUD Implementation Files
-
-| File | Purpose |
-|---|---|
-| `frontend/src/offline/db.ts` | Dexie database class definition, schema indexing, and database singleton export (`db`). |
-| `frontend/src/offline/deviceId.ts` | Persistent device identity management (`getOrCreateDeviceId`, `initializeDeviceId`). Uses dual persistence (`localStorage` + `syncMetadata`) with profile isolation. |
-| `frontend/src/offline/repository.ts` | High-level data access service providing all CRUD methods and atomic Dexie transactions. Encapsulates business rules, tombstone filtering, and outbox creation. |
-| `frontend/src/offline/connectivity.ts` | Connectivity monitor and React hook (`useConnectivity`) distinguishing `browser_offline`, `backend_unreachable`, and `backend_reachable` with 2500ms abort timeouts. |
-| `frontend/src/offline/fixtures.ts` | Initial development fixture seeder for client IndexedDB. Preserves existing device identity and avoids overwriting user-generated operations. |
-| `frontend/src/pages/PatientsPage.tsx` | UI for patient management: live list, search, status filter, Add Patient modal, Edit Patient modal, View Details dialog, and Soft Delete with confirmation. |
-| `frontend/src/pages/ObservationsPage.tsx` | UI for clinical observations: live list, Add Observation modal with patient selector, and live Dexie observation feeds. |
-| `frontend/src/pages/SyncLabPage.tsx` | Diagnostics and telemetry hub: live pending operations count, last local edit timestamp, local DB availability, backend reachability badge, persistent Device ID, and live Pending Operations outbox table. |
-| `frontend/src/pages/DashboardPage.tsx` | Operational overview: live patient count, outbox queue count, and last modification time driven by reactive IndexedDB queries. |
-| `frontend/src/pages/SettingsPage.tsx` | Diagnostic configuration: persistent Device ID display, local storage quota breakdown, and backend connectivity diagnostics. |
+### 2.4 Protection of Unsynchronized Local Edits (Task 6 & Task 11 Test 7)
+When the client pulls remote change-log records, it inspects `pendingOperations` for the target entity:
+* If the patient has pending local edits in the outbox, the pull runner **preserves the user's optimistic local edits** and only advances server base revision metadata.
+* Unsynchronized local edits are never overwritten by incoming remote changes.
 
 ---
 
-## 4. Operation Queue & Atomic Local Transactions
+## 3. Conflict Reconciliation Workflow
 
-### Atomic Guarantee
-In an offline-first architecture, local record state and the synchronization outbox must never diverge. If a user edits a patient, the local record cannot be updated without a corresponding pending operation, nor can an operation be enqueued if the local write fails.
-
-SyncBridge achieves this using Dexie's two-table atomic transactions:
-```typescript
-await db.transaction('rw', [db.patients, db.pendingOperations], async () => {
-  // 1. Durably update or insert local patient
-  await db.patients.put(updatedPatient);
-
-  // 2. Durably append mutation to outbox
-  await db.pendingOperations.add(operation);
-});
-```
-If an exception occurs at any point inside the transaction callback, Dexie automatically aborts the entire transaction, leaving IndexedDB in its previous consistent state.
-
-### Operation Kinds Supported
-1. `PATIENT_CREATE`: Enqueued when creating a new patient record locally. `baseRevision: 0`.
-2. `PATIENT_UPDATE`: Enqueued when modifying patient fields (e.g. phone, address, notes, allergies). Preserves the patient's existing `revision` as `baseRevision`.
-3. `PATIENT_DELETE`: Enqueued when deleting a patient. The local record is soft-deleted (`deletedAt` set to ISO timestamp) and excluded from active views while preserving historical auditability.
-4. `OBSERVATION_ADD`: Enqueued when a clinical observation (vital signs, lab results) is recorded for a patient.
+1. Replicas receive `status: 'conflict'` during push and commit the conflict into Dexie's `conflicts` table.
+2. Reviewers navigate to the **Conflict Reconciliation Lab** (`/conflicts`).
+3. The interface displays side-by-side values:
+   - Canonical Server Value (Rev `N`)
+   - Proposed Replica Value (from Worker Device ID)
+4. Reviewer chooses:
+   - **Keep Server Value** (`keepServer`)
+   - **Accept Proposed Value** (`useProposed`)
+   - **Custom Conciliated Value** (`customValue`)
+5. The decision is committed via `POST /api/v1/conflicts/:conflictId/resolve`.
+6. Express validates that the conflict is open and that the patient's current revision matches `expectedRevision` (preventing stale resolution races).
+7. If valid, Express updates the field, increments the revision, marks the conflict `resolved`, appends a change-log entry, and returns the canonical record.
+8. The client pulls the resolved state and both replicas converge.
 
 ---
 
-## 5. Why Operation Identifiers Remain Stable
+## 4. Progressive Web App (PWA) & Offline Shell
 
-* **Generation at Action Time:** Every `operationId` is generated exactly once using cryptographic UUIDv4 (`op_<uuid>`) at the moment the user confirms the action in the UI.
-* **Outbox Persistence:** The `SyncOperation` object is immediately committed to the `pendingOperations` IndexedDB table inside the atomic transaction.
-* **Network Independence:** Network retries, background workers, and future replication loops will read the exact `SyncOperation` record stored in IndexedDB.
-* **No Regeneration on Retry:** The application strictly forbids generating new operation IDs during sync attempts. The invariant guarantees that the backend idempotency receipt mechanism `(clinicId, operationId)` will recognize duplicate transmissions and prevent duplicate application of changes.
-
----
-
-## 6. Persistent Device Identity
-
-* **Identifier Format:** `dev_<uuid>` (e.g. `dev_550e8400-e29b-41d4-a716-446655440000`).
-* **Generation Strategy:**
-  1. Checks synchronous `localStorage.getItem('syncbridge_device_id')`.
-  2. If missing, checks asynchronous IndexedDB `syncMetadata` for key `'deviceId'`.
-  3. If missing from both, generates a new stable UUID, writes it immediately to `localStorage`, and asynchronously stores it in `syncMetadata`.
-* **Profile Isolation:** Modern browsers isolate both `localStorage` and `IndexedDB` per browser profile / user data directory. Different Chrome profiles automatically obtain distinct persistent identities.
-* **Reload & Restart Survival:** Verified via headless Google Chrome with Chrome DevTools Protocol (`Page.reload`). The device ID remained identical before and after multiple browser reloads.
+* **Plugin:** `vite-plugin-pwa` (Workbox) configured in `frontend/vite.config.ts`.
+* **Precaching:** Caches HTML, JS, CSS, and static assets in Cache Storage (`dist/sw.js`).
+* **API Exclusion (Task 10):**
+  - `navigateFallbackDenylist: [/^\/api\//, /^\/health/, /^\/ready/]`
+  - Zero runtime caching for `/api/*` endpoints.
+  - Guarantees all patient and clinical observation queries read from and write to IndexedDB.
+* **Tested Offline:** Production build verified with `npm run build:frontend`.
 
 ---
 
-## 7. Connectivity & Reachability Handling
+## 5. Automated Test Suite (34 passing)
 
-Rather than relying purely on `navigator.onLine` (which only checks whether the local network interface is up, ignoring dead routers, captive portals, and offline servers), SyncBridge implements a proactive 3-state reachability probe:
+All 34 automated unit and integration tests are verified and passing:
 
-1. **`browser_offline`:** `navigator.onLine === false` (the device has no network adapter or is in airplane mode).
-2. **`backend_unreachable`:** `navigator.onLine === true`, but a lightweight `GET /health` probe times out (2500ms abort signal) or returns a network error (e.g., DNS failure, server down).
-3. **`backend_reachable`:** The backend responds with HTTP 200 and `{ status: 'ok' }`.
+### Backend Test Suite (`backend/src/tests/` — 20 passing)
+* `health.test.ts`:
+  - `GET /health` returns 200 with healthy status
+  - `GET /ready` accurately reports MongoDB Atlas connection state (CONNECTED)
+  - `GET /api/v1/demo/seed-status` returns seeded status
+  - `GET /api/v1/sync/bootstrap` returns canonical dataset and watermark cursor
+  - `POST /api/v1/sync/push` validates payload structure and rejects empty body
+  - `GET /non-existent-route` returns 404 ROUTE_NOT_FOUND
+* `models.test.ts`:
+  - Schema validation for Patient and Observation models
+  - Compound unique index enforcement
+* `sync.test.ts`:
+  - 1. Patient created locally and pushed to MongoDB via `/api/v1/sync/push`
+  - 2. Repeating same operation returns duplicate status without creating duplicate
+  - 3. Reusing operationId with different payload returns 409 `IDEMPOTENCY_KEY_REUSED`
+  - 4. Case A: Independent edits to different fields (phone by A, address by B) both preserved
+  - 5. Case B: Conflicting edits to the same field generate explicit conflict
+  - 6. `POST /api/v1/conflicts/:id/resolve` applies explicit reviewer choice
+  - 7. `GET /api/v1/sync/pull` returns delta changes newer than cursor
+  - 8. Case C: Delete-vs-Edit conflict safely surfaced without silent data loss
 
-The system explicitly reports:
-* **"Synchronization not yet implemented"** in the UI to maintain transparency with the user, strictly avoiding mock sync animations or premature deletion of outbox operations.
+### Frontend Test Suite (`frontend/src/tests/` — 14 passing)
+* `repository.test.ts` (Dexie Local CRUD & Transactions — 7 passing):
+  - 1. Patient Creation - Atomic patient and outbox creation
+  - 2. Patient Update - Atomic field update and `PATIENT_UPDATE` outbox entry
+  - 3. Observation Addition - Atomic observation and `OBSERVATION_ADD` outbox entry
+  - 4. Local Soft Deletion - Tombstone and `PATIENT_DELETE` outbox entry
+  - 5. Atomic Transaction Rollback - Inconsistent state prevented
+  - 6. Stable Operation Identifiers & Device Identity Persistence
+* `syncEngine.test.ts` (Multi-Worker Bidirectional Replication — 7 passing):
+  - 1. Patient created on Worker A and pushed to MongoDB
+  - 2. Repeating same operation does not duplicate patient on server
+  - 3. Cross-device propagation: Worker B pulls Worker A's patient
+  - 4. Case A: Worker A edits phone and Worker B edits address offline -> both preserved
+  - 5. Case B: Conflicting edits to same field generate explicit conflict in Worker B database
+  - 6. Test 7: Unsynchronized local edits are NOT silently overwritten by remote pulls
 
 ---
 
-## 8. Verification & Test Suite
+## 6. How to Test with Two Independent Profiles
 
-### Automated Unit & Integration Tests (18 passing)
-* **Backend Test Suite (`backend/src/tests/`):**
-  * `health.test.ts`: Liveness probe (`GET /health`) returns 200 OK without database connection.
-  * `models.test.ts`: Readiness probe (`GET /ready`), Patient schema validation, Observation schema validation, compound indexes `(clinicId, patientId)`, soft deletes, and idempotent development seed script verified against live MongoDB Atlas cluster.
-* **Frontend Test Suite (`frontend/src/tests/repository.test.ts`):**
-  * Validated using `fake-indexeddb` and Vitest:
-    * `should create a patient and queue a PATIENT_CREATE operation atomically`
-    * `should update a patient and queue a PATIENT_UPDATE operation atomically`
-    * `should soft delete a patient and queue a PATIENT_DELETE operation`
-    * `should add an observation and queue an OBSERVATION_ADD operation`
-    * `should roll back both patient and outbox if transaction fails`
-    * `should keep operationId stable across multiple reads`
-    * `should maintain stable deviceId across multiple invocations`
+To demonstrate cross-device synchronization and conflict handling on a single computer:
 
-### Real Browser-Based Persistence Validation
-Tested using headless Google Chrome connected via the Chrome DevTools Protocol (CDP) on `http://127.0.0.1:4173`:
-1. **Creation:** Created test patient `Chhavi Sharma` (`PAT-TEST-001`). IndexedDB verified with 1 record and 1 queued `PATIENT_CREATE` operation (`op_c6d1d4d6...`).
-2. **Reload #1 (`Page.reload`):** Executed full page reload. Patient record and queued `operationId` survived with 100% data integrity.
-3. **Update:** Modified phone number to `+91 98765 00000` and village to `Sector 12, Chandigarh`. IndexedDB verified with updated fields and second queued `PATIENT_UPDATE` operation (`op_f6870d0d...`).
-4. **Reload #2 (`Page.reload`):** Executed second full page reload. Both operations (`op_c6d1d4d6...` and `op_f6870d0d...`) remained unchanged in the outbox.
-5. **Soft Deletion:** Deleted patient. Verified `deletedAt` timestamp set, patient excluded from active queries, and `PATIENT_DELETE` operation queued in outbox.
-6. **Device Identity Stability:** Verified device ID remained 100% stable across all reload cycles.
+1. **Worker A (Regular Window):**
+   - Open Chrome at `http://localhost:5173/`.
+   - Device ID will be initialized (e.g. `dev_...A`).
+   - Create a patient or update a patient's phone.
+   - Click **Sync Now** (or wait for auto-sync). The change is pushed to MongoDB Atlas.
 
----
+2. **Worker B (Incognito Window or Separate Profile):**
+   - Open an Incognito window or second Chrome Profile at `http://localhost:5173/`.
+   - A distinct persistent Device ID will be assigned (e.g. `dev_...B`).
+   - Click **Sync Now** in Sync Lab.
+   - Worker B pulls all updates from MongoDB Atlas and displays the newly created patient!
 
-## 9. Pending Capabilities for Phase 3
-
-The following components are purposefully deferred to Phase 3 in compliance with the Phase 2 boundary restrictions:
-
-1. **Replication Protocol Client & Server:**
-   * `POST /api/v1/sync/push`: Server-side endpoint to receive batches of `SyncOperation` objects, check idempotency receipts, merge non-conflicting field updates, and return applied/conflict statuses.
-   * `GET /api/v1/sync/pull`: Server-side change-log endpoint to return server-side updates newer than client's watermark cursor.
-   * Frontend replication coordinator (`syncEngine.ts`) with exponential backoff and network resume listeners.
-2. **Conflict Detection & Review Workflow:**
-   * Server-side field revision comparisons detecting concurrent modifications to the same field across replicas.
-   * Promotion of detected collisions into the `conflicts` collection.
-   * `POST /api/v1/conflicts/:conflictId/resolve` endpoint enabling authorized clinicians to commit resolutions.
-3. **Outbox Drainage:**
-   * Safe removal of acknowledged operations from `pendingOperations` only after the server returns an explicit success receipt.
-4. **Hybrid Logical Clock (HLC) & CRDT Counter:**
-   * Causality tracking for distributed updates in multi-clinic mesh synchronization.
+3. **Demonstrating Conflict Detection (Case B):**
+   - Disconnect internet / set network to offline in DevTools.
+   - In Worker A: Edit patient's village to `"Kalka North"`.
+   - In Worker B: Edit same patient's village to `"Pinjore South"`.
+   - Turn network back online.
+   - Worker A clicks **Sync Now** -> Accepted on server (Rev 2).
+   - Worker B clicks **Sync Now** -> Conflict detected!
+   - In Worker B, navigate to **Conflicts** (`/conflicts`).
+   - The side-by-side collision card will appear. Select resolution (e.g. `"Consolidated Valley"`) and click **Commit Authoritative Resolution**.
+   - Both workers click **Sync Now** and converge on the resolved state.

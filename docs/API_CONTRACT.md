@@ -60,7 +60,7 @@
 ## 2. Synchronization Protocol Endpoints
 
 ### 2.1 Sync Bootstrap
-* **Status:** **PLANNED (Phase 2)** (Initial skeleton provided in Phase 1)
+* **Status:** **IMPLEMENTED (Phase 3)**
 * **Endpoint:** `GET /api/v1/sync/bootstrap`
 * **Query Parameters:**
   * `clinicId` (string, required): Clinic tenant identifier.
@@ -72,7 +72,7 @@
   "data": {
     "clinicId": "demo-clinic",
     "serverTime": "2026-10-31T08:50:00.000Z",
-    "watermarkCursor": "cur-000000001",
+    "watermarkCursor": "15",
     "patients": [ ... ],
     "observations": [ ... ]
   }
@@ -80,7 +80,7 @@
 ```
 
 ### 2.2 Sync Push Operation
-* **Status:** **PLANNED (Phase 2)**
+* **Status:** **IMPLEMENTED (Phase 3)**
 * **Endpoint:** `POST /api/v1/sync/push`
 * **Headers:** `Content-Type: application/json`
 * **Payload:**
@@ -126,7 +126,7 @@
   }
 }
 ```
-* **Field Collision Conflict Response (`200 OK` or `409 Conflict`):**
+* **Field Collision Conflict Response (`200 OK`):**
 ```json
 {
   "success": true,
@@ -147,10 +147,10 @@
 ```
 
 ### 2.3 Sync Pull (Delta Changes)
-* **Status:** **PLANNED (Phase 2)**
+* **Status:** **IMPLEMENTED (Phase 3)**
 * **Endpoint:** `GET /api/v1/sync/pull`
 * **Query Parameters:**
-  * `cursor` (string, optional): Current replica cursor.
+  * `cursor` (string, optional): Current replica sequence cursor.
   * `limit` (integer, optional, default: 25, max: 100): Page batch size.
   * `clinicId` (string, required): Clinic tenant identifier.
 * **Success Response (`200 OK`):**
@@ -169,7 +169,7 @@
         "committedAt": "2026-10-31T08:48:00.000Z"
       }
     ],
-    "nextCursor": "cur-000000002",
+    "nextCursor": "2",
     "hasMore": false
   }
 }
@@ -180,12 +180,12 @@
 ## 3. Conflict Resolution Endpoints
 
 ### 3.1 List Open Conflicts
-* **Status:** **PLANNED (Phase 2)**
+* **Status:** **IMPLEMENTED (Phase 3)**
 * **Endpoint:** `GET /api/v1/conflicts`
-* **Query Parameters:** `clinicId` (string, required)
+* **Query Parameters:** `clinicId` (string, required), `status` (string, optional: `open` | `resolved`)
 
 ### 3.2 Resolve Conflict
-* **Status:** **PLANNED (Phase 2)**
+* **Status:** **IMPLEMENTED (Phase 3)**
 * **Endpoint:** `POST /api/v1/conflicts/:conflictId/resolve`
 * **Payload:**
 ```json
@@ -194,6 +194,19 @@
   "choice": "useProposed",
   "expectedRevision": 5,
   "customValue": null
+}
+```
+* **Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "data": {
+    "conflictId": "cnf-90214",
+    "status": "resolved",
+    "entityId": "p-101-demo-stable",
+    "resolvedRevision": 6,
+    "record": { ... }
+  }
 }
 ```
 

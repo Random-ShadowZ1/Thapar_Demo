@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import type { SyncEntityType, ChangeLogItem } from '@syncbridge/shared';
+import type { SyncEntityType } from '@syncbridge/shared';
 
 export interface ChangeLogDocument extends Document {
   changeId: string;

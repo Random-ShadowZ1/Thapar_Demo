@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import type { Observation as IObservation, ObservationType } from '@syncbridge/shared';
+import type { Observation as IObservation } from '@syncbridge/shared';
 
 export interface ObservationDocument extends Omit<IObservation, 'createdAt'>, Document {
   createdAt: Date;

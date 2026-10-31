@@ -1,4 +1,5 @@
 import { db, type SyncBridgeDatabase } from './db.js';
+import { isSimulatedOffline } from './connectivity.js';
 import type {
   PullChangesResponseData,
   PushOperationResultData,
@@ -113,6 +114,10 @@ export class SyncEngine {
    * then pull remote delta changes from the server change-log.
    */
   async triggerSync(): Promise<{ success: boolean; pushed: number; pulled: number; error?: string }> {
+    if (isSimulatedOffline()) {
+      return { success: false, pushed: 0, pulled: 0, error: 'App is in simulated offline mode' };
+    }
+
     if (this.isSyncing) {
       console.log('🔄 Sync is already in progress, skipping duplicate execution.');
       return { success: false, pushed: 0, pulled: 0, error: 'SYNC_ALREADY_IN_PROGRESS' };
@@ -415,7 +420,7 @@ export class SyncEngine {
     if (this.periodicTimer) return;
 
     this.periodicTimer = setInterval(() => {
-      if (typeof navigator !== 'undefined' && navigator.onLine && !this.isSyncing) {
+      if (typeof navigator !== 'undefined' && navigator.onLine && !isSimulatedOffline() && !this.isSyncing) {
         this.triggerSync().catch((err) => {
           console.warn('Periodic sync retry scheduled after error:', err?.message);
         });
@@ -425,8 +430,10 @@ export class SyncEngine {
     // Also trigger on window online event
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
-        console.log('🌐 Network online detected; triggering sync attempt.');
-        this.triggerSync().catch(() => {});
+        if (!isSimulatedOffline()) {
+          console.log('🌐 Network online detected; triggering sync attempt.');
+          this.triggerSync().catch(() => {});
+        }
       });
     }
   }

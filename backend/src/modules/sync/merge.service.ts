@@ -1,5 +1,5 @@
 import type { PatientDocument } from '../patients/patient.model.js';
-import type { SyncOperation, Conflict } from '@syncbridge/shared';
+import type { SyncOperation } from '@syncbridge/shared';
 
 export interface FieldMergeCheckResult {
   hasConflict: boolean;

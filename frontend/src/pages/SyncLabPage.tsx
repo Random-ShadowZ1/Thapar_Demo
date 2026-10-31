@@ -106,6 +106,28 @@ export const SyncLabPage: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <button
+            onClick={connectivity.toggleSimulatedOffline}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border shadow-xs transition-colors ${
+              connectivity.isSimulatedOffline
+                ? 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+            title="Toggle between online and simulated offline mode"
+          >
+            {connectivity.isSimulatedOffline ? (
+              <>
+                <WifiOff className="w-3.5 h-3.5 text-rose-600" />
+                <span>Simulated Offline: ON</span>
+              </>
+            ) : (
+              <>
+                <Wifi className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Simulate Offline</span>
+              </>
+            )}
+          </button>
+
+          <button
             onClick={handleManualSync}
             disabled={isSyncing}
             className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg shadow-xs transition-colors ${

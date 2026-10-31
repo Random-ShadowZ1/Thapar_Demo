@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import type { Conflict as IConflict, SyncEntityType, ConflictStatus } from '@syncbridge/shared';
+import type { SyncEntityType, ConflictStatus } from '@syncbridge/shared';
 
 export interface ConflictDocument extends Document {
   conflictId: string;
