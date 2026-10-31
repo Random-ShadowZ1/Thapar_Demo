@@ -1,0 +1,35 @@
+{
+  "name": "syncbridge-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline-First Sync for Last-Mile Health and Education - BIOS Hackathon PS05",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=backend",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "build": "npm run build --workspace=shared && npm run build --workspace=backend && npm run build --workspace=frontend",
+    "build:shared": "npm run build --workspace=shared",
+    "build:backend": "npm run build --workspace=backend",
+    "build:frontend": "npm run build --workspace=frontend",
+    "seed:demo": "npm run seed:demo --workspace=backend",
+    "test": "npm run test --workspace=backend && npm run test --workspace=frontend",
+    "test:backend": "npm run test --workspace=backend",
+    "test:frontend": "npm run test --workspace=frontend"
+  },
+  "keywords": [
+    "offline-first",
+    "indexeddb",
+    "dexie",
+    "sync",
+    "healthcare",
+    "bios-hackathon"
+  ],
+  "author": "BIOS Hackathon Team",
+  "license": "UNLICENSED"
+}
+

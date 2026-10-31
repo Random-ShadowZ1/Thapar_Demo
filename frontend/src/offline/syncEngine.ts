@@ -1,0 +1,443 @@
+import { db, type SyncBridgeDatabase } from './db.js';
+import type {
+  PullChangesResponseData,
+  PushOperationResultData,
+} from '@syncbridge/shared';
+import type { LocalPatient, LocalObservation, SyncEventRecord } from './types.js';
+
+export interface SyncEngineStatus {
+  isSyncing: boolean;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  pendingCount: number;
+  conflictCount: number;
+  appliedCount: number;
+  duplicateCount: number;
+  failedCount: number;
+}
+
+export type SyncStatusListener = (status: SyncEngineStatus) => void;
+
+/**
+ * SyncEngine coordinates bidirectional offline-first replication between
+ * the client Dexie IndexedDB and the Express/MongoDB backend.
+ */
+export class SyncEngine {
+  private database: SyncBridgeDatabase;
+  private apiBaseUrl: string;
+  private clinicId: string;
+  private isSyncing: boolean = false;
+  private lastSyncedAt: string | null = null;
+  private lastError: string | null = null;
+  private listeners: Set<SyncStatusListener> = new Set();
+  private periodicTimer: ReturnType<typeof setInterval> | null = null;
+  private retryBackoffMs: number = 5000;
+  private maxBackoffMs: number = 60000;
+
+  // Session cumulative telemetry counters
+  private stats = {
+    appliedCount: 0,
+    duplicateCount: 0,
+    conflictCount: 0,
+    failedCount: 0,
+    pulledCount: 0,
+  };
+
+  constructor(
+    database: SyncBridgeDatabase = db,
+    apiBaseUrl: string = '',
+    clinicId: string = 'demo-clinic'
+  ) {
+    this.database = database;
+    this.apiBaseUrl = apiBaseUrl;
+    this.clinicId = clinicId;
+  }
+
+  /**
+   * Subscribe to sync state changes.
+   */
+  subscribe(listener: SyncStatusListener): () => void {
+    this.listeners.add(listener);
+    this.notify();
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify(): void {
+    const status = this.getStatus();
+    for (const listener of this.listeners) {
+      listener(status);
+    }
+  }
+
+  getStatus(): SyncEngineStatus {
+    return {
+      isSyncing: this.isSyncing,
+      lastSyncedAt: this.lastSyncedAt,
+      lastError: this.lastError,
+      pendingCount: 0, // dynamic in queries
+      conflictCount: this.stats.conflictCount,
+      appliedCount: this.stats.appliedCount,
+      duplicateCount: this.stats.duplicateCount,
+      failedCount: this.stats.failedCount,
+    };
+  }
+
+  /**
+   * Logs a durable synchronization event to IndexedDB for auditability in Sync Lab.
+   */
+  async logSyncEvent(
+    type: SyncEventRecord['type'],
+    message: string,
+    operationId?: string,
+    entityId?: string,
+    details?: Record<string, unknown>
+  ): Promise<void> {
+    try {
+      const event: SyncEventRecord = {
+        eventId: `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        timestamp: new Date().toISOString(),
+        type,
+        message,
+        operationId,
+        entityId,
+        details,
+      };
+      await this.database.syncEvents.add(event);
+    } catch (e) {
+      console.warn('Failed to log sync event to IndexedDB:', e);
+    }
+  }
+
+  /**
+   * Executes a complete synchronization run: Push pending outbox mutations first,
+   * then pull remote delta changes from the server change-log.
+   */
+  async triggerSync(): Promise<{ success: boolean; pushed: number; pulled: number; error?: string }> {
+    if (this.isSyncing) {
+      console.log('🔄 Sync is already in progress, skipping duplicate execution.');
+      return { success: false, pushed: 0, pulled: 0, error: 'SYNC_ALREADY_IN_PROGRESS' };
+    }
+
+    this.isSyncing = true;
+    this.lastError = null;
+    this.notify();
+    await this.logSyncEvent('sync_started', 'Bi-directional synchronization session initiated.');
+
+    let pushedCount = 0;
+    let pulledCount = 0;
+
+    try {
+      // ----------------------------------------------------
+      // STEP 1: PUSH PHASE (Send local pending operations)
+      // ----------------------------------------------------
+      pushedCount = await this.pushPendingOperations();
+
+      // ----------------------------------------------------
+      // STEP 2: PULL PHASE (Download delta changes)
+      // ----------------------------------------------------
+      pulledCount = await this.pullRemoteChanges();
+
+      this.lastSyncedAt = new Date().toISOString();
+      await this.database.syncMetadata.put({
+        key: 'lastSyncedAt',
+        value: this.lastSyncedAt,
+        updatedAt: this.lastSyncedAt,
+      });
+
+      this.retryBackoffMs = 5000; // Reset backoff on success
+      await this.logSyncEvent(
+        'sync_completed',
+        `Synchronization cycle completed successfully (Pushed: ${pushedCount}, Pulled: ${pulledCount}).`
+      );
+
+      return { success: true, pushed: pushedCount, pulled: pulledCount };
+    } catch (err: any) {
+      const errorMessage = err?.message || String(err);
+      this.lastError = errorMessage;
+      console.error('❌ Synchronization cycle encountered an error:', errorMessage);
+      await this.logSyncEvent('sync_error', `Sync failed: ${errorMessage}`);
+
+      // Exponential backoff for periodic retry
+      this.retryBackoffMs = Math.min(this.retryBackoffMs * 2, this.maxBackoffMs);
+      return { success: false, pushed: pushedCount, pulled: pulledCount, error: errorMessage };
+    } finally {
+      this.isSyncing = false;
+      this.notify();
+    }
+  }
+
+  /**
+   * Pushes pending operations to the Express API.
+   * Never deletes pending operations before explicit server acknowledgment.
+   */
+  private async pushPendingOperations(): Promise<number> {
+    // Read oldest pending or sending operations from outbox
+    const operations = await this.database.pendingOperations
+      .filter((op) => op.status === 'pending' || op.status === 'sending')
+      .sortBy('createdAtClient');
+
+    let appliedCount = 0;
+
+    for (const operation of operations) {
+      // Mark as sending locally
+      await this.database.pendingOperations.update(operation.operationId, { status: 'sending' });
+
+      try {
+        const response = await fetch(`${this.apiBaseUrl}/api/v1/sync/push`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Device-Id': operation.deviceId,
+          },
+          body: JSON.stringify({ operation }),
+        });
+
+        // 409 IDEMPOTENCY_KEY_REUSED or validation error
+        if (response.status === 409 || response.status === 400 || response.status === 404) {
+          const errBody = await response.json();
+          await this.database.pendingOperations.update(operation.operationId, {
+            status: 'rejected',
+            lastError: errBody.error?.message || 'Server rejected operation',
+          });
+          this.stats.failedCount++;
+          await this.logSyncEvent(
+            'push_failed',
+            `Operation rejected by server: ${errBody.error?.message}`,
+            operation.operationId,
+            operation.entityId
+          );
+          continue;
+        }
+
+        if (!response.ok) {
+          throw new Error(`Server returned HTTP ${response.status} on sync push`);
+        }
+
+        const body: { success: boolean; data: PushOperationResultData } = await response.json();
+        const result = body.data;
+
+        // CASE 1: APPLIED or DUPLICATE -> Acknowledged!
+        if (result.status === 'applied' || result.status === 'duplicate') {
+          await this.database.transaction(
+            'rw',
+            [this.database.patients, this.database.observations, this.database.pendingOperations],
+            async () => {
+              // Safe deletion from outbox now that server has acknowledged it
+              await this.database.pendingOperations.delete(operation.operationId);
+
+              if (operation.entityType === 'patient') {
+                const patient = await this.database.patients.get(operation.entityId);
+                if (patient) {
+                  const updated: LocalPatient = {
+                    ...patient,
+                    syncStatus: 'synced',
+                    revision: result.serverRevision ?? patient.revision,
+                  };
+                  if (result.record && 'fieldRevisions' in result.record) {
+                    updated.fieldRevisions = (result.record as any).fieldRevisions;
+                  }
+                  await this.database.patients.put(updated);
+                }
+              } else if (operation.entityType === 'observation') {
+                const obs = await this.database.observations.get(operation.entityId);
+                if (obs) {
+                  await this.database.observations.put({
+                    ...obs,
+                    syncStatus: 'synced',
+                  });
+                }
+              }
+            }
+          );
+
+          if (result.status === 'applied') {
+            this.stats.appliedCount++;
+            appliedCount++;
+            await this.logSyncEvent(
+              'push_applied',
+              `Mutation applied on server (revision ${result.serverRevision || 1})`,
+              operation.operationId,
+              operation.entityId
+            );
+          } else {
+            this.stats.duplicateCount++;
+            await this.logSyncEvent(
+              'push_duplicate',
+              `Idempotent duplicate acknowledged by server`,
+              operation.operationId,
+              operation.entityId
+            );
+          }
+        } else if (result.status === 'conflict' && result.conflict) {
+          // CASE 2: CONFLICT DETECTED -> Store conflict for reviewer
+          this.stats.conflictCount++;
+          await this.database.transaction(
+            'rw',
+            [this.database.conflicts, this.database.pendingOperations, this.database.patients],
+            async () => {
+              await this.database.conflicts.put({
+                ...result.conflict!,
+                localReviewNotes: `Server detected collision on ${result.conflict!.conflictingField}`,
+              });
+
+              await this.database.pendingOperations.update(operation.operationId, {
+                status: 'conflict',
+                lastError: `Conflicting field: ${result.conflict!.conflictingField}`,
+              });
+
+              const patient = await this.database.patients.get(operation.entityId);
+              if (patient) {
+                await this.database.patients.update(operation.entityId, {
+                  syncStatus: 'conflict',
+                });
+              }
+            }
+          );
+
+          await this.logSyncEvent(
+            'push_conflict',
+            `Conflict surfaced on ${result.conflict.conflictingField}. Server value: "${result.conflict.serverValue}", Proposed: "${result.conflict.proposedValue}"`,
+            operation.operationId,
+            operation.entityId
+          );
+        }
+      } catch (networkErr: any) {
+        // Network failure / timeout: Restore to pending for safe retry with SAME operationId
+        await this.database.pendingOperations.update(operation.operationId, {
+          status: 'pending',
+          attemptCount: (operation.attemptCount || 0) + 1,
+          lastError: networkErr.message || 'Network request failed',
+        });
+        throw networkErr; // Re-throw to stop push loop and schedule backoff
+      }
+    }
+
+    return appliedCount;
+  }
+
+  /**
+   * Pulls remote changes from Express API using the cursor sequence.
+   * Protects unsynchronized local edits from being overwritten.
+   */
+  private async pullRemoteChanges(): Promise<number> {
+    const cursorRecord = await this.database.syncMetadata.get('watermarkCursor');
+    const currentCursor = cursorRecord ? String(cursorRecord.value) : '0';
+
+    const response = await fetch(
+      `${this.apiBaseUrl}/api/v1/sync/pull?cursor=${encodeURIComponent(currentCursor)}&clinicId=${encodeURIComponent(this.clinicId)}&limit=50`
+    );
+
+    if (!response.ok) {
+      throw new Error(`Failed to pull remote changes: HTTP ${response.status}`);
+    }
+
+    const body: { success: boolean; data: PullChangesResponseData } = await response.json();
+    const { changes, nextCursor, hasMore } = body.data;
+
+    if (!changes || changes.length === 0) {
+      return 0;
+    }
+
+    // Apply remote changes atomically
+    await this.database.transaction(
+      'rw',
+      [this.database.patients, this.database.observations, this.database.pendingOperations, this.database.syncMetadata],
+      async () => {
+        for (const change of changes) {
+          if (change.entityType === 'patient') {
+            const remotePatient = change.record as any;
+
+            // Check if there are active unsynchronized local edits for this patient!
+            const pendingOps = await this.database.pendingOperations
+              .where('entityId')
+              .equals(change.entityId)
+              .toArray();
+
+            const hasActiveLocalEdits = pendingOps.some(
+              (op) => op.status === 'pending' || op.status === 'sending'
+            );
+
+            if (hasActiveLocalEdits) {
+              // Task 6 & Test 7: Do not overwrite unsynchronized local edits!
+              // Keep the user's optimistic local edits, but advance the server base revision metadata.
+              const localPatient = await this.database.patients.get(change.entityId);
+              if (localPatient) {
+                await this.database.patients.update(change.entityId, {
+                  revision: change.revision,
+                  fieldRevisions: remotePatient.fieldRevisions || localPatient.fieldRevisions,
+                });
+              }
+            } else {
+              // No pending local edits: Safe to apply authoritative remote snapshot
+              const localRecord: LocalPatient = {
+                ...remotePatient,
+                syncStatus: 'synced',
+              };
+              await this.database.patients.put(localRecord);
+            }
+          } else if (change.entityType === 'observation') {
+            const remoteObs = change.record as any;
+            const localObs: LocalObservation = {
+              ...remoteObs,
+              syncStatus: 'synced',
+            };
+            await this.database.observations.put(localObs);
+          }
+        }
+
+        // Commit updated cursor in same local transaction
+        await this.database.syncMetadata.put({
+          key: 'watermarkCursor',
+          value: nextCursor,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    );
+
+    this.stats.pulledCount += changes.length;
+    await this.logSyncEvent(
+      'pull_applied',
+      `Applied ${changes.length} remote change-log delta updates (New cursor: ${nextCursor})`
+    );
+
+    // If more changes available, pull next batch recursively
+    if (hasMore) {
+      return changes.length + (await this.pullRemoteChanges());
+    }
+
+    return changes.length;
+  }
+
+  /**
+   * Starts periodic sync polling when application is open.
+   */
+  startPeriodicSync(intervalMs: number = 30000): void {
+    if (this.periodicTimer) return;
+
+    this.periodicTimer = setInterval(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine && !this.isSyncing) {
+        this.triggerSync().catch((err) => {
+          console.warn('Periodic sync retry scheduled after error:', err?.message);
+        });
+      }
+    }, intervalMs);
+
+    // Also trigger on window online event
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        console.log('🌐 Network online detected; triggering sync attempt.');
+        this.triggerSync().catch(() => {});
+      });
+    }
+  }
+
+  stopPeriodicSync(): void {
+    if (this.periodicTimer) {
+      clearInterval(this.periodicTimer);
+      this.periodicTimer = null;
+    }
+  }
+}
+
+// Export singleton instance
+export const syncEngine = new SyncEngine();
