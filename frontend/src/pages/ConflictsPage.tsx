@@ -79,10 +79,10 @@ export const ConflictsPage: React.FC = () => {
         <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
         <div className="space-y-1">
           <div className="font-semibold text-emerald-950">
-            Phase 3 Explicit Conflict Authority Active
+            Clinical Reviewer Conflict Authority
           </div>
           <p className="leading-relaxed">
-            Per the BIOS PS05 Master Blueprint, when two replicas concurrently edit the same sensitive medical record field offline, automatic merge is refused. An explicit conflict record is surfaced for clinical review. Decisions committed here are validated by Express and atomically applied to MongoDB Atlas.
+            When concurrent modifications occur across disconnected field clinics, automated overwriting is strictly prevented to safeguard patient safety. Please review the conflicting clinical entries below and commit the authoritative medical record. All resolutions are cryptographically recorded and atomically applied.
           </p>
         </div>
       </div>

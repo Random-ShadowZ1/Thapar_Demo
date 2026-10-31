@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import fs from 'node:fs';
 import dotenv from 'dotenv';
 import 'fake-indexeddb/auto';
 import { SyncBridgeDatabase } from '../offline/db.js';
@@ -10,7 +11,10 @@ import { SyncEngine } from '../offline/syncEngine.js';
 import type { LocalPatient, PendingOperation } from '../offline/types.js';
 
 // Pre-load backend environment variables so connectDB connects to the Atlas cluster
-dotenv.config({ path: path.resolve(process.cwd(), '../backend/.env') });
+const envPath = fs.existsSync(path.resolve(process.cwd(), '../backend/.env'))
+  ? path.resolve(process.cwd(), '../backend/.env')
+  : path.resolve(process.cwd(), 'backend/.env');
+dotenv.config({ path: envPath });
 
 test('Phase 3: Multi-Worker Bidirectional Replication, Delta Pull, and Isolation', async (t) => {
   const { createApp } = await import('../../../backend/src/app.js');

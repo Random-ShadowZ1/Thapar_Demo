@@ -143,7 +143,7 @@ export const SettingsPage: React.FC = () => {
               <Smartphone className="w-4 h-4 text-emerald-600" />
               Persistent Device Identity
             </h3>
-            <span className="text-xs font-mono text-slate-500">Phase 2 Task 2</span>
+            <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Authenticated Node</span>
           </div>
 
           <div className="space-y-3 text-xs text-slate-600">

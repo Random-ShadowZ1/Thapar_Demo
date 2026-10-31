@@ -17,9 +17,12 @@
     "build:backend": "npm run build --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
     "seed:demo": "npm run seed:demo --workspace=backend",
-    "test": "npm run test --workspace=backend && npm run test --workspace=frontend",
+    "test": "npm run test --workspace=backend && npm run test --workspace=frontend && npm run test:crdt && npm run test:crypto",
     "test:backend": "npm run test --workspace=backend",
-    "test:frontend": "npm run test --workspace=frontend"
+    "test:frontend": "npm run test --workspace=frontend",
+    "test:crdt": "tsx --test tests/crdt/crdt.test.ts tests/crdt/crdtSync.test.ts",
+    "test:crypto": "tsx --test tests/crypto/encryption.test.ts",
+    "test:reliability": "tsx --test tests/reliability/index.test.ts"
   },
   "keywords": [
     "offline-first",

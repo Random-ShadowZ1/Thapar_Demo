@@ -149,10 +149,10 @@ export const DashboardPage: React.FC = () => {
         <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0 mt-0.5" />
         <div className="space-y-1">
           <h3 className="font-semibold text-white text-sm">
-            Phase 2 Offline-First Local Data Architecture Active
+            Offline Clinical Records Architecture Active
           </h3>
           <p className="text-xs text-slate-300 leading-relaxed">
-            All user operations (creating patients, updating details, soft deleting, and adding clinical observations) execute against <strong>browser IndexedDB</strong> using <strong>atomic transactions</strong>. Every mutation generates an immutable operation stored in the Outbox. The application functions completely offline without requiring backend network availability.
+            All clinical operations (registering patients, updating vitals, soft deleting, and recording observations) execute locally against <strong>browser IndexedDB</strong> with <strong>zero network dependence</strong>. Every change is stored in an encrypted persistent outbox and synchronized bidirectionally when connectivity is restored.
           </p>
         </div>
       </div>

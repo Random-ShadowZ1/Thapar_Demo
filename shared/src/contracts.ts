@@ -80,6 +80,8 @@ export type SyncOperationStatus =
   | 'conflict'
   | 'rejected';
 
+import type { HLCTimestamp } from './hlc.js';
+
 export interface SyncOperation<TChanges = Record<string, unknown>> {
   operationId: string; // Stable UUID generated once on user intent
   deviceId: string;
@@ -94,6 +96,7 @@ export interface SyncOperation<TChanges = Record<string, unknown>> {
   status?: SyncOperationStatus;
   attemptCount?: number;
   lastError?: string | null;
+  hlc?: HLCTimestamp;
 }
 
 export type SyncStatusState = 'synced' | 'pending' | 'conflict' | 'error' | 'offline';

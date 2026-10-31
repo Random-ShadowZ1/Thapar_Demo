@@ -13,7 +13,21 @@ import { db } from './db.js';
 import { getDeviceId } from './deviceId.js';
 import { syncEngine } from './syncEngine.js';
 import type { LocalPatient, LocalObservation, PendingOperation, LocalConflict, SyncEventRecord } from './types.js';
-import type { ConflictResolutionChoice, ResolveConflictRequest, ResolveConflictResponseData } from '@syncbridge/shared';
+import {
+  type ConflictResolutionChoice,
+  type ResolveConflictRequest,
+  type ResolveConflictResponseData,
+  HybridLogicalClock,
+} from '@syncbridge/shared';
+import { telemetryService } from '../features/metrics/telemetry.service.js';
+
+let localHlc: HybridLogicalClock | null = null;
+export function getLocalHlc(): HybridLogicalClock {
+  if (!localHlc) {
+    localHlc = new HybridLogicalClock(getDeviceId());
+  }
+  return localHlc;
+}
 
 export interface CreatePatientInput {
   clinicId?: string;
@@ -129,6 +143,7 @@ export async function createPatient(input: CreatePatientInput): Promise<string> 
     status: 'pending',
     attemptCount: 0,
     lastError: null,
+    hlc: getLocalHlc().now(),
   };
 
   // Atomic transaction across patients and pendingOperations
@@ -191,6 +206,7 @@ export async function updatePatient(
     status: 'pending',
     attemptCount: 0,
     lastError: null,
+    hlc: getLocalHlc().now(),
   };
 
   await db.transaction('rw', db.patients, db.pendingOperations, async () => {
@@ -239,6 +255,7 @@ export async function deletePatient(patientId: string): Promise<void> {
     status: 'pending',
     attemptCount: 0,
     lastError: null,
+    hlc: getLocalHlc().now(),
   };
 
   await db.transaction('rw', db.patients, db.pendingOperations, async () => {
@@ -297,6 +314,7 @@ export async function addObservation(input: AddObservationInput): Promise<string
     status: 'pending',
     attemptCount: 0,
     lastError: null,
+    hlc: getLocalHlc().now(),
   };
 
   await db.transaction('rw', db.observations, db.pendingOperations, async () => {
@@ -389,6 +407,15 @@ export async function resolveConflict(
       resolvedAt: new Date().toISOString(),
       resolvedBy: 'clinical-reviewer',
       resolvedValue: body.data.record ? (body.data.record as any)[conflict.conflictingField] : customValue,
+    });
+
+    await telemetryService.recordEvent({
+      eventId: `tel_res_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      deviceId: getDeviceId(),
+      operationId: resolutionOperationId,
+      eventType: 'CONFLICT_RESOLVED',
+      status: 'success',
+      details: { conflictId, choice, conflictingField: conflict.conflictingField },
     });
 
     // Trigger sync to pull updated canonical state

@@ -154,7 +154,7 @@ export const AppLayout: React.FC = () => {
             <span className="text-emerald-400 font-mono text-[11px]">Ready</span>
           </div>
           <p className="text-[11px] text-slate-500 leading-tight">
-            Phase 3: Bidirectional Replication & Conflict Engine Active.
+            Bidirectional Replication & Conflict Engine Active
           </p>
         </div>
       </aside>
@@ -164,13 +164,13 @@ export const AppLayout: React.FC = () => {
         {/* Top Operational Bar */}
         <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              BIOS PS05 Architecture
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Last-Mile Healthcare Network
             </span>
             <span className="text-slate-300">|</span>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              Phase 3 · End-to-End Synchronization & Conflicts Active
+              End-to-End Secure Synchronization & Conflict Protection Active
             </span>
           </div>
 

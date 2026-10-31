@@ -89,22 +89,25 @@ export class SyncService {
         };
       }
     } catch (err: any) {
-      // If race condition caused duplicate receipt insert
-      if (err.code === 11000 && err.keyPattern?.operationId) {
-        const raceReceipt = await SyncReceiptModel.findOne({ clinicId, operationId }).lean();
-        if (raceReceipt) {
-          return {
-            success: true,
-            statusCode: 200,
-            data: {
-              operationId,
-              status: 'duplicate',
-              entityId: raceReceipt.entityId,
-              serverRevision: raceReceipt.serverRevision,
-              record: raceReceipt.resultRecord as any,
-              message: 'Concurrent duplicate detected and resolved via receipt.',
-            },
-          };
+      // If race condition caused duplicate receipt or entity insert
+      if (err.code === 11000) {
+        for (let attempt = 0; attempt < 15; attempt++) {
+          const raceReceipt = await SyncReceiptModel.findOne({ clinicId, operationId }).lean();
+          if (raceReceipt) {
+            return {
+              success: true,
+              statusCode: 200,
+              data: {
+                operationId,
+                status: 'duplicate',
+                entityId: raceReceipt.entityId,
+                serverRevision: raceReceipt.serverRevision,
+                record: raceReceipt.resultRecord as any,
+                message: 'Concurrent duplicate detected and resolved via receipt.',
+              },
+            };
+          }
+          await new Promise((resolve) => setTimeout(resolve, 50));
         }
       }
       throw err;
@@ -124,6 +127,24 @@ export class SyncService {
     // Check if patient already exists
     const existingPatient = await PatientModel.findOne({ clinicId, patientId: entityId });
     if (existingPatient) {
+      for (let attempt = 0; attempt < 15; attempt++) {
+        const existingReceipt = await SyncReceiptModel.findOne({ clinicId, operationId }).lean();
+        if (existingReceipt) {
+          return {
+            success: true,
+            statusCode: 200,
+            data: {
+              operationId,
+              status: 'duplicate',
+              entityId: existingReceipt.entityId,
+              serverRevision: existingReceipt.serverRevision,
+              record: existingReceipt.resultRecord as any,
+              message: 'Operation was already applied previously; returning stored receipt.',
+            },
+          };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
       return {
         success: false,
         statusCode: 409,

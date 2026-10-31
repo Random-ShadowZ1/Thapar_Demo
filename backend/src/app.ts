@@ -5,6 +5,7 @@ import { env } from './config/env.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { syncRouter } from './modules/sync/sync.routes.js';
 import { conflictRouter } from './modules/conflicts/conflict.routes.js';
+import { counterRouter } from './modules/crdt/counter.routes.js';
 import { demoRouter } from './modules/demo/demo.routes.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -28,7 +29,7 @@ export function createApp(): Express {
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Device-Id'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Device-Id', 'X-Clinic-Id'],
     })
   );
 
@@ -43,6 +44,7 @@ export function createApp(): Express {
   const apiV1Router = express.Router();
   apiV1Router.use('/sync', syncRouter);
   apiV1Router.use('/conflicts', conflictRouter);
+  apiV1Router.use('/counters', counterRouter);
   apiV1Router.use('/demo', demoRouter);
 
   app.use('/api/v1', apiV1Router);

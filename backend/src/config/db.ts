@@ -21,6 +21,10 @@ export interface DatabaseStatus {
 let lastConnectionError: string | undefined = undefined;
 
 export async function connectDB(): Promise<boolean> {
+  if (mongoose.connection.readyState === 1) {
+    return true;
+  }
+
   if (!env.MONGODB_URI) {
     console.warn(
       '⚠️  MONGODB_URI is not defined in environment variables. Database is unconfigured.\n' +
@@ -36,8 +40,8 @@ export async function connectDB(): Promise<boolean> {
     // Set connection timeouts to prevent hanging if Atlas is unreachable
     mongoose.set('strictQuery', true);
     await mongoose.connect(env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 5000,
-      connectTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 15000,
+      connectTimeoutMS: 15000,
     });
 
     console.log(`✅ MongoDB connected successfully to host: ${mongoose.connection.host}`);

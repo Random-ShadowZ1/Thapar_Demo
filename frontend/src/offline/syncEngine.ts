@@ -5,6 +5,7 @@ import type {
   PushOperationResultData,
 } from '@syncbridge/shared';
 import type { LocalPatient, LocalObservation, SyncEventRecord } from './types.js';
+import { telemetryService, calculateUtf8Bytes } from '../features/metrics/telemetry.service.js';
 
 export interface SyncEngineStatus {
   isSyncing: boolean;
@@ -126,7 +127,14 @@ export class SyncEngine {
     this.isSyncing = true;
     this.lastError = null;
     this.notify();
+    const syncStartTime = performance.now();
     await this.logSyncEvent('sync_started', 'Bi-directional synchronization session initiated.');
+    await telemetryService.recordEvent({
+      eventId: `tel_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      deviceId: this.clinicId,
+      eventType: 'SYNC_STARTED',
+      status: 'in_progress',
+    });
 
     let pushedCount = 0;
     let pulledCount = 0;
@@ -150,17 +158,35 @@ export class SyncEngine {
       });
 
       this.retryBackoffMs = 5000; // Reset backoff on success
+      const syncDurationMs = Math.round((performance.now() - syncStartTime) * 10) / 10;
       await this.logSyncEvent(
         'sync_completed',
         `Synchronization cycle completed successfully (Pushed: ${pushedCount}, Pulled: ${pulledCount}).`
       );
+      await telemetryService.recordEvent({
+        eventId: `tel_sync_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        deviceId: this.clinicId,
+        eventType: 'SYNC_COMPLETED',
+        durationMs: syncDurationMs,
+        status: 'success',
+        details: { pushed: pushedCount, pulled: pulledCount },
+      });
 
       return { success: true, pushed: pushedCount, pulled: pulledCount };
     } catch (err: any) {
       const errorMessage = err?.message || String(err);
       this.lastError = errorMessage;
+      const syncDurationMs = Math.round((performance.now() - syncStartTime) * 10) / 10;
       console.error('❌ Synchronization cycle encountered an error:', errorMessage);
       await this.logSyncEvent('sync_error', `Sync failed: ${errorMessage}`);
+      await telemetryService.recordEvent({
+        eventId: `tel_sync_err_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        deviceId: this.clinicId,
+        eventType: 'SYNC_COMPLETED',
+        durationMs: syncDurationMs,
+        status: 'failure',
+        errorCode: errorMessage,
+      });
 
       // Exponential backoff for periodic retry
       this.retryBackoffMs = Math.min(this.retryBackoffMs * 2, this.maxBackoffMs);
@@ -186,6 +212,9 @@ export class SyncEngine {
     for (const operation of operations) {
       // Mark as sending locally
       await this.database.pendingOperations.update(operation.operationId, { status: 'sending' });
+      const pushReqPayload = { operation };
+      const pushReqBytes = calculateUtf8Bytes(pushReqPayload);
+      const pushStartTime = performance.now();
 
       try {
         const response = await fetch(`${this.apiBaseUrl}/api/v1/sync/push`, {
@@ -194,12 +223,22 @@ export class SyncEngine {
             'Content-Type': 'application/json',
             'X-Device-Id': operation.deviceId,
           },
-          body: JSON.stringify({ operation }),
+          body: JSON.stringify(pushReqPayload),
         });
+
+        const rawResponseText = await response.text();
+        const pushResBytes = calculateUtf8Bytes(rawResponseText);
+        const pushDurationMs = Math.round((performance.now() - pushStartTime) * 10) / 10;
+        let responseJson: any = null;
+        try {
+          responseJson = JSON.parse(rawResponseText);
+        } catch {
+          responseJson = null;
+        }
 
         // 409 IDEMPOTENCY_KEY_REUSED or validation error
         if (response.status === 409 || response.status === 400 || response.status === 404) {
-          const errBody = await response.json();
+          const errBody = responseJson || {};
           await this.database.pendingOperations.update(operation.operationId, {
             status: 'rejected',
             lastError: errBody.error?.message || 'Server rejected operation',
@@ -211,6 +250,17 @@ export class SyncEngine {
             operation.operationId,
             operation.entityId
           );
+          await telemetryService.recordEvent({
+            eventId: `tel_rej_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+            deviceId: operation.deviceId,
+            operationId: operation.operationId,
+            eventType: 'PUSH_FAILED',
+            durationMs: pushDurationMs,
+            requestJsonUtf8Bytes: pushReqBytes,
+            responseJsonUtf8Bytes: pushResBytes,
+            status: 'failure',
+            errorCode: errBody.error?.code || `HTTP_${response.status}`,
+          });
           continue;
         }
 
@@ -218,7 +268,7 @@ export class SyncEngine {
           throw new Error(`Server returned HTTP ${response.status} on sync push`);
         }
 
-        const body: { success: boolean; data: PushOperationResultData } = await response.json();
+        const body: { success: boolean; data: PushOperationResultData } = responseJson;
         const result = body.data;
 
         // CASE 1: APPLIED or DUPLICATE -> Acknowledged!
@@ -264,6 +314,16 @@ export class SyncEngine {
               operation.operationId,
               operation.entityId
             );
+            await telemetryService.recordEvent({
+              eventId: `tel_ack_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+              deviceId: operation.deviceId,
+              operationId: operation.operationId,
+              eventType: 'PUSH_ACKNOWLEDGED',
+              durationMs: pushDurationMs,
+              requestJsonUtf8Bytes: pushReqBytes,
+              responseJsonUtf8Bytes: pushResBytes,
+              status: 'success',
+            });
           } else {
             this.stats.duplicateCount++;
             await this.logSyncEvent(
@@ -272,6 +332,16 @@ export class SyncEngine {
               operation.operationId,
               operation.entityId
             );
+            await telemetryService.recordEvent({
+              eventId: `tel_dup_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+              deviceId: operation.deviceId,
+              operationId: operation.operationId,
+              eventType: 'OPERATION_DUPLICATE',
+              durationMs: pushDurationMs,
+              requestJsonUtf8Bytes: pushReqBytes,
+              responseJsonUtf8Bytes: pushResBytes,
+              status: 'duplicate',
+            });
           }
         } else if (result.status === 'conflict' && result.conflict) {
           // CASE 2: CONFLICT DETECTED -> Store conflict for reviewer
@@ -305,13 +375,36 @@ export class SyncEngine {
             operation.operationId,
             operation.entityId
           );
+          await telemetryService.recordEvent({
+            eventId: `tel_cnf_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+            deviceId: operation.deviceId,
+            operationId: operation.operationId,
+            eventType: 'CONFLICT_DETECTED',
+            durationMs: pushDurationMs,
+            requestJsonUtf8Bytes: pushReqBytes,
+            responseJsonUtf8Bytes: pushResBytes,
+            status: 'conflict',
+            details: { conflictingField: result.conflict.conflictingField },
+          });
         }
       } catch (networkErr: any) {
         // Network failure / timeout: Restore to pending for safe retry with SAME operationId
+        const pushDurationMs = Math.round((performance.now() - pushStartTime) * 10) / 10;
         await this.database.pendingOperations.update(operation.operationId, {
           status: 'pending',
           attemptCount: (operation.attemptCount || 0) + 1,
           lastError: networkErr.message || 'Network request failed',
+        });
+        await telemetryService.recordEvent({
+          eventId: `tel_retry_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+          deviceId: operation.deviceId,
+          operationId: operation.operationId,
+          eventType: 'RETRY_ATTEMPTED',
+          durationMs: pushDurationMs,
+          requestJsonUtf8Bytes: pushReqBytes,
+          status: 'failure',
+          errorCode: networkErr.message,
+          retryCount: (operation.attemptCount || 0) + 1,
         });
         throw networkErr; // Re-throw to stop push loop and schedule backoff
       }
@@ -328,16 +421,59 @@ export class SyncEngine {
     const cursorRecord = await this.database.syncMetadata.get('watermarkCursor');
     const currentCursor = cursorRecord ? String(cursorRecord.value) : '0';
 
-    const response = await fetch(
-      `${this.apiBaseUrl}/api/v1/sync/pull?cursor=${encodeURIComponent(currentCursor)}&clinicId=${encodeURIComponent(this.clinicId)}&limit=50`
-    );
+    const pullStartTime = performance.now();
+    const pullUrl = `${this.apiBaseUrl}/api/v1/sync/pull?cursor=${encodeURIComponent(currentCursor)}&clinicId=${encodeURIComponent(this.clinicId)}&limit=50`;
+    const pullReqBytes = calculateUtf8Bytes(pullUrl);
+
+    let rawResponseText = '';
+    let response: Response;
+    try {
+      response = await fetch(pullUrl);
+      rawResponseText = await response.text();
+    } catch (fetchErr: any) {
+      const pullDurationMs = Math.round((performance.now() - pullStartTime) * 10) / 10;
+      await telemetryService.recordEvent({
+        eventId: `tel_pull_err_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        deviceId: this.clinicId,
+        eventType: 'PULL_FAILED',
+        durationMs: pullDurationMs,
+        requestJsonUtf8Bytes: pullReqBytes,
+        status: 'failure',
+        errorCode: fetchErr.message,
+      });
+      throw fetchErr;
+    }
+
+    const pullResBytes = calculateUtf8Bytes(rawResponseText);
+    const pullDurationMs = Math.round((performance.now() - pullStartTime) * 10) / 10;
 
     if (!response.ok) {
+      await telemetryService.recordEvent({
+        eventId: `tel_pull_fail_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        deviceId: this.clinicId,
+        eventType: 'PULL_FAILED',
+        durationMs: pullDurationMs,
+        requestJsonUtf8Bytes: pullReqBytes,
+        responseJsonUtf8Bytes: pullResBytes,
+        status: 'failure',
+        errorCode: `HTTP_${response.status}`,
+      });
       throw new Error(`Failed to pull remote changes: HTTP ${response.status}`);
     }
 
-    const body: { success: boolean; data: PullChangesResponseData } = await response.json();
+    const body: { success: boolean; data: PullChangesResponseData } = JSON.parse(rawResponseText);
     const { changes, nextCursor, hasMore } = body.data;
+
+    await telemetryService.recordEvent({
+      eventId: `tel_pull_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      deviceId: this.clinicId,
+      eventType: 'PULL_COMPLETED',
+      durationMs: pullDurationMs,
+      requestJsonUtf8Bytes: pullReqBytes,
+      responseJsonUtf8Bytes: pullResBytes,
+      status: 'success',
+      details: { changeCount: changes ? changes.length : 0, nextCursor },
+    });
 
     if (!changes || changes.length === 0) {
       return 0;
