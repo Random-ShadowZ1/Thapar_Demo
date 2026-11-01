@@ -5,7 +5,7 @@ One Render Node web service serves the React build and the Express API. MongoDB 
 ## Exact Render settings
 
 - Repository: Random-ShadowZ1/Thapar_Demo
-- Branch: codex/render-deploy
+- Branch: main
 - Service type: Web Service
 - Language/runtime: Node
 - Root Directory: leave EMPTY (repository root, not backend or frontend)
@@ -33,9 +33,9 @@ MONGODB_DB_NAME overrides the database named in the URI, so the public demo uses
 
 ## Dashboard sequence
 
-1. Push this deployment branch to GitHub first.
+1. Push the deployment changes on main to GitHub first.
 2. Sign in at https://dashboard.render.com and choose New -> Web Service.
-3. Connect/select the repository and the codex/render-deploy branch.
+3. Connect/select the repository and the main branch.
 4. Enter the settings above, select Free and add environment variables.
 5. In MongoDB Atlas, open Network Access. Add only the outbound IP/ranges shown for your Render service. Do not broadly open all IP addresses as a shortcut. Keep existing entries required for local work.
 6. Create/deploy the web service. Check the build and runtime logs. Do not publish credentials from logs.
