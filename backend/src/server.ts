@@ -1,14 +1,18 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { seedMissingDemoRecords } from './seed/seedMissingDemo.js';
 import { connectDB, disconnectDB } from './config/db.js';
 
 async function bootstrap() {
   const app = createApp();
 
-  // Attempt to connect to MongoDB (non-blocking so server can start even if DB is still provisioning)
-  await connectDB();
+  const connected = await connectDB();
+  if (connected && env.SEED_DEMO_DATA) {
+    if (!env.DEMO_MODE) throw new Error('SEED_DEMO_DATA requires DEMO_MODE=true.');
+    await seedMissingDemoRecords();
+  }
 
-  const server = app.listen(env.PORT, () => {
+  const server = app.listen(env.PORT, '0.0.0.0', () => {
     console.log(`
 🚀 ========================================================
    RelayNova Backend Server Started

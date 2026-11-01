@@ -4,7 +4,7 @@ import { env } from './env.js';
 
 // Configure resilient public DNS resolvers for MongoDB Atlas SRV resolution
 try {
-  dns.setServers(['8.8.8.8', '1.1.1.1']);
+  if (env.NODE_ENV !== 'production') dns.setServers(['8.8.8.8', '1.1.1.1']);
 } catch {
   // Fall back to system defaults if restricted
 }
@@ -40,6 +40,7 @@ export async function connectDB(): Promise<boolean> {
     // Set connection timeouts to prevent hanging if Atlas is unreachable
     mongoose.set('strictQuery', true);
     await mongoose.connect(env.MONGODB_URI, {
+      dbName: env.MONGODB_DB_NAME,
       serverSelectionTimeoutMS: 15000,
       connectTimeoutMS: 15000,
     });

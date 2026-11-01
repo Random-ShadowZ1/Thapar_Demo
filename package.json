@@ -22,7 +22,8 @@
     "test:frontend": "npm run test --workspace=frontend",
     "test:crdt": "tsx --test tests/crdt/crdt.test.ts tests/crdt/crdtSync.test.ts",
     "test:crypto": "tsx --test tests/crypto/encryption.test.ts",
-    "test:reliability": "tsx --test tests/reliability/index.test.ts"
+    "test:reliability": "tsx --test tests/reliability/index.test.ts",
+    "start": "npm run start --workspace=backend"
   },
   "keywords": [
     "offline-first",
@@ -35,4 +36,3 @@
   "author": "BIOS Hackathon Team",
   "license": "UNLICENSED"
 }
-

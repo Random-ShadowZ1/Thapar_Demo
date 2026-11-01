@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>RelayNova</title>
+  <rect width="512" height="512" rx="112" fill="#142333"/>
+  <path d="M149 350c-45 0-81-36-81-81 0-41 30-75 69-80 15-55 65-94 124-94 65 0 119 47 130 110 36 5 64 36 64 74 0 42-34 76-76 76H149Z" fill="#167c70" stroke="#81e1d2" stroke-width="15" stroke-linejoin="round"/>
+  <path d="M205 201v104m0 0-35-35m35 35 35-35M309 305V201m0 0-35 35m35-35 35 35" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

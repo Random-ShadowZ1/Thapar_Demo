@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed:demo": "tsx src/seed/seedDemo.ts",
-    "test": "tsx --test src/tests/health.test.ts src/tests/models.test.ts src/tests/sync.test.ts"
+    "test": "tsx --test src/tests/health.test.ts src/tests/models.test.ts src/tests/sync.test.ts src/tests/hosting.test.ts"
   },
   "dependencies": {
     "@syncbridge/shared": "*",
@@ -27,4 +27,3 @@
     "typescript": "^5.7.2"
   }
 }
-

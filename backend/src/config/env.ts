@@ -15,6 +15,11 @@ const envSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
+  SERVE_FRONTEND: z.string().optional().transform(value => value === undefined ? process.env.NODE_ENV === 'production' : value === 'true'),
+  PUBLIC_ORIGIN: z.string().url().optional(),
+  RENDER_EXTERNAL_URL: z.string().url().optional(),
+  MONGODB_DB_NAME: z.string().min(1).optional(),
+  SEED_DEMO_DATA: z.string().default('false').transform(value => value === 'true'),
   MONGODB_URI: z
     .string()
     .optional()

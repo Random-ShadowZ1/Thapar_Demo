@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: relaynova-demo
+    runtime: node
+    branch: codex/render-deploy
+    region: singapore
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_FRONTEND
+        value: "true"
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_CLINIC_ID
+        value: demo-clinic
+      - key: SEED_DEMO_DATA
+        value: "true"
+      - key: MONGODB_DB_NAME
+        value: relaynova_demo
+      - key: MONGODB_URI
+        sync: false
