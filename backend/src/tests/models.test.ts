@@ -3,6 +3,8 @@ import assert from 'node:assert';
 import { PatientModel } from '../modules/patients/patient.model.js';
 import { ObservationModel } from '../modules/observations/observation.model.js';
 import { FICTIONAL_PATIENTS, FICTIONAL_OBSERVATIONS } from '../seed/seedDemo.js';
+import { ConflictModel } from '../modules/conflicts/conflict.model.js';
+import { seedMissingDemoConflict } from '../seed/seedDemoConflict.js';
 
 test('Domain Models & Seed Data Validation', async (t) => {
   await t.test('All fictional seed patients pass Mongoose PatientModel schema validation', () => {
@@ -56,5 +58,40 @@ test('Domain Models & Seed Data Validation', async (t) => {
     assert.ok(refCodeIndex, 'Compound unique index (clinicId, referenceCode) must exist');
     console.log('✅ Compound indexes verified on PatientModel.');
   });
+});
+
+test('Legacy demo conflict is backed by a server record without resetting reviews or patient edits', async (t) => {
+  const baseline = FICTIONAL_PATIENTS.find(patient => patient.patientId === 'p-103-demo-stable')!;
+  let patient: any = { ...baseline };
+  let stored: any;
+  let writes = 0;
+  t.mock.method(PatientModel, 'findOne', async () => patient);
+  t.mock.method(ConflictModel, 'updateOne', async (query: any, update: any, options: any) => {
+    assert.deepStrictEqual(query, { conflictId: 'cnf-demo-103' });
+    assert.strictEqual(options.upsert, true);
+    assert.deepStrictEqual(Object.keys(update), ['$setOnInsert']);
+    stored ??= { ...update.$setOnInsert };
+    writes++;
+    return { acknowledged: true };
+  });
+
+  await seedMissingDemoConflict();
+  assert.strictEqual(writes, 1);
+  assert.strictEqual(new ConflictModel(stored).validateSync(), undefined);
+  assert.strictEqual(stored.entityId, baseline.patientId);
+  assert.strictEqual(stored.serverRevision, baseline.revision);
+  assert.strictEqual(stored.serverValue, baseline.phone);
+  assert.strictEqual(stored.proposedValue, '000-999-9103');
+
+  stored.status = 'resolved';
+  stored.resolvedValue = baseline.phone;
+  await seedMissingDemoConflict();
+  assert.strictEqual(stored.status, 'resolved', 'Restart must preserve clinical decisions');
+
+  for (const changed of [null, { ...baseline, revision: 3 }, { ...baseline, phone: 'changed' }, { ...baseline, deletedAt: new Date() }]) {
+    patient = changed;
+    await seedMissingDemoConflict();
+  }
+  assert.strictEqual(writes, 2, 'Missing, edited and deleted patients must not get an old demo conflict');
 });
 

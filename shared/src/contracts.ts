@@ -166,6 +166,7 @@ export type APIResponse<T> = APISuccessResponse<T> | APIErrorResponse;
 // ==========================================
 
 export interface BootstrapResponseData {
+  conflicts?: Conflict[];
   serverHlc?: import('./hlc.js').HLCTimestamp;
   clinicId: string;
   serverTime: string;

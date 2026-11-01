@@ -371,6 +371,30 @@ export async function getAllConflicts(): Promise<LocalConflict[]> {
   return await db.conflicts.toArray();
 }
 
+/** Refresh server review decisions and retire the old browser-only demo card. */
+export async function refreshConflicts(): Promise<void> {
+  const clinicId = String((await db.syncMetadata.get('clinicId'))?.value || 'demo-clinic');
+  const response = await fetch(`/api/v1/conflicts?clinicId=${encodeURIComponent(clinicId)}`);
+  if (!response.ok) throw new Error('Unable to refresh conflicts. Local records are preserved.');
+  const body = await response.json();
+  if (!body.success || !Array.isArray(body.data?.conflicts)) {
+    throw new Error('Invalid conflict response. Local records are preserved.');
+  }
+  const conflicts: LocalConflict[] = body.data.conflicts;
+  if (conflicts.some(conflict => conflict.clinicId !== clinicId)) {
+    throw new Error('Conflict clinic mismatch. Local records are preserved.');
+  }
+  await db.transaction('rw', db.conflicts, async () => {
+    await db.conflicts.bulkPut(conflicts);
+    // This specific legacy fixture never represented a submitted sync operation.
+    // Preserve all other local records, including offline review history.
+    const legacy = await db.conflicts.get('cnf-demo-103');
+    if (legacy?.clinicId === clinicId && !conflicts.some(conflict => conflict.conflictId === legacy.conflictId)) {
+      await db.conflicts.delete(legacy.conflictId);
+    }
+  });
+}
+
 /**
  * Resolves an open conflict with a clinical decision.
  */

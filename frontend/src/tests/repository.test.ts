@@ -11,7 +11,9 @@ import {
   getPatientById,
   getPatientObservations,
   getPendingOperations,
+  refreshConflicts,
 } from '../offline/repository.js';
+import { FIXTURE_CONFLICT } from '../offline/fixtures.js';
 import { getDeviceId } from '../offline/deviceId.js';
 
 test('Dexie IndexedDB Offline Repository & Atomic Transactions', async (t) => {
@@ -220,5 +222,35 @@ test('Dexie IndexedDB Offline Repository & Atomic Transactions', async (t) => {
     assert.ok(devId1.startsWith('device-'), 'Device ID format must start with device-');
     console.log('✅ Stable operation identifiers and persistent device identity verified');
   });
+});
+
+test('Conflict refresh repairs legacy fixtures and preserves offline records', async (t) => {
+  await db.open();
+  const originalFetch = globalThis.fetch;
+  t.after(async () => {
+    globalThis.fetch = originalFetch;
+    await db.close();
+  });
+  await db.conflicts.clear();
+  await db.syncMetadata.put({ key: 'clinicId', value: 'demo-clinic', updatedAt: new Date().toISOString() });
+  await db.conflicts.bulkPut([FIXTURE_CONFLICT, { ...FIXTURE_CONFLICT, conflictId: 'real-offline-conflict' }]);
+
+  globalThis.fetch = async () => { throw new Error('Offline'); };
+  await assert.rejects(refreshConflicts(), /Offline/);
+  assert.ok(await db.conflicts.get(FIXTURE_CONFLICT.conflictId), 'Offline refresh must preserve the local card');
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ success: false }), { status: 500 });
+  await assert.rejects(refreshConflicts());
+  assert.ok(await db.conflicts.get(FIXTURE_CONFLICT.conflictId));
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ success: true, data: { conflicts: [] } }));
+  await refreshConflicts();
+  assert.strictEqual(await db.conflicts.get(FIXTURE_CONFLICT.conflictId), undefined, 'Confirmed missing legacy card must be removed');
+  assert.ok(await db.conflicts.get('real-offline-conflict'), 'Real local conflicts must remain');
+
+  const resolved = { ...FIXTURE_CONFLICT, status: 'resolved', resolvedValue: FIXTURE_CONFLICT.serverValue };
+  globalThis.fetch = async () => new Response(JSON.stringify({ success: true, data: { conflicts: [resolved] } }));
+  await refreshConflicts();
+  assert.strictEqual((await db.conflicts.get(FIXTURE_CONFLICT.conflictId))?.status, 'resolved', 'Server review decisions must replace stale local status');
 });
 

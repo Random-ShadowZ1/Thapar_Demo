@@ -2,6 +2,7 @@ import { connectDB, disconnectDB } from '../config/db.js';
 import { env } from '../config/env.js';
 import { PatientModel } from '../modules/patients/patient.model.js';
 import { ObservationModel } from '../modules/observations/observation.model.js';
+import { seedMissingDemoConflict } from './seedDemoConflict.js';
 
 export const FICTIONAL_PATIENTS = [
   {
@@ -430,6 +431,8 @@ export async function runSeed(): Promise<void> {
       );
       observationCount++;
     }
+
+    await seedMissingDemoConflict();
 
     console.log(
       `✅ Seed completed successfully (idempotent):\n` +

@@ -41,6 +41,7 @@ export class SyncEngine {
   private maxBackoffMs: number = 60000;
   private stopSimulationListener?: () => void;
   private onlineHandler?: () => void;
+  private focusHandler?: () => void;
 
   // Session cumulative telemetry counters
   private stats = {
@@ -70,18 +71,50 @@ export class SyncEngine {
     this.isSyncing = true;
     this.notify();
     try {
+      return await this.reconcileRemoteSnapshot();
+    } finally {
+      this.isSyncing = false;
+      this.notify();
+    }
+  }
+
+  private async reconcileRemoteSnapshot(advanceCursor = false): Promise<{ patients: number; observations: number }> {
       const response = await fetch(`${this.apiBaseUrl}/api/v1/sync/bootstrap?clinicId=${encodeURIComponent(this.clinicId)}`, {
         signal: AbortSignal.timeout(15000),
       });
       if (!response.ok) throw new Error(`Recovery failed (HTTP ${response.status}). Local records retained.`);
       const body: { data: BootstrapResponseData } = await response.json();
-      const { patients, observations, watermarkCursor } = body.data;
+      const { patients, observations, watermarkCursor, conflicts } = body.data;
+      if (!Array.isArray(patients) || !Array.isArray(observations) || typeof watermarkCursor !== 'string' ||
+          patients.some(patient => patient.clinicId !== this.clinicId) || observations.some(observation => observation.clinicId !== this.clinicId) ||
+          (conflicts !== undefined && (!Array.isArray(conflicts) || conflicts.some(conflict => conflict.clinicId !== this.clinicId)))) {
+        throw new Error('Invalid recovery snapshot. Local records retained.');
+      }
       if (body.data.serverHlc) await tickClock(this.database, body.data.serverHlc);
       let restoredPatients = 0;
       let restoredObservations = 0;
-      await this.database.transaction('rw', [this.database.patients, this.database.observations, this.database.pendingOperations, this.database.syncMetadata], async () => {
-        const queue = await this.database.pendingOperations.toArray();
+      await this.database.transaction('rw', [this.database.patients, this.database.observations, this.database.pendingOperations, this.database.syncMetadata, this.database.conflicts, this.database.operationLedger], async () => {
+        let queue = await this.database.pendingOperations.toArray();
+        // A decision made in another browser also acknowledges the conflicted operation here.
+        // Otherwise that old outbox entry protects a stale patient forever.
+        if (conflicts) {
+          for (const operation of queue.filter(operation => operation.status === 'conflict')) {
+            const reviews = conflicts.filter(conflict => conflict.operationId === operation.operationId);
+            if (reviews.length > 0 && reviews.every(conflict => conflict.status === 'resolved')) {
+              await this.database.pendingOperations.delete(operation.operationId);
+              await this.database.operationLedger.put({ operationId: operation.operationId, acknowledged: true, createdAt: operation.createdAtClient });
+            }
+          }
+          queue = await this.database.pendingOperations.toArray();
+        }
         const protectedEntities = new Set(queue.map(op => op.entityId));
+        const patientIds = new Set(patients.map(patient => patient.patientId));
+        const observationIds = new Set(observations.map(observation => observation.observationId));
+        // Only retire clean replicas absent from this complete clinic snapshot.
+        await this.database.patients.filter(patient => patient.clinicId === this.clinicId && patient.syncStatus === 'synced' &&
+          !protectedEntities.has(patient.patientId) && !patientIds.has(patient.patientId)).delete();
+        await this.database.observations.filter(observation => observation.clinicId === this.clinicId && observation.syncStatus === 'synced' &&
+          !protectedEntities.has(observation.observationId) && !observationIds.has(observation.observationId)).delete();
         for (const patient of patients) {
           if (protectedEntities.has(patient.patientId)) continue;
           await this.database.patients.put({ ...patient, syncStatus: 'synced' });
@@ -92,17 +125,20 @@ export class SyncEngine {
           await this.database.observations.put({ ...observation, syncStatus: 'synced' });
           restoredObservations++;
         }
+        if (conflicts) {
+          await this.database.conflicts.bulkPut(conflicts);
+          const legacy = await this.database.conflicts.get('cnf-demo-103');
+          if (legacy?.clinicId === this.clinicId && !conflicts.some(conflict => conflict.conflictId === legacy.conflictId)) {
+            await this.database.conflicts.delete(legacy.conflictId);
+          }
+        }
         // A skipped dirty record still needs delta replay after its queue is settled.
         // Advancing past it here would lose remote fields not included in local edits.
-        if (queue.length === 0) {
+        if (advanceCursor || queue.length === 0) {
           await this.database.syncMetadata.put({ key: 'watermarkCursor', value: watermarkCursor, updatedAt: new Date().toISOString() });
         }
       });
       return { patients: restoredPatients, observations: restoredObservations };
-    } finally {
-      this.isSyncing = false;
-      this.notify();
-    }
   }
 
   /** The two community features share normal manual, periodic and reconnect sync. */
@@ -206,10 +242,15 @@ export class SyncEngine {
       // ----------------------------------------------------
       pushedCount = await this.pushPendingOperations();
 
+      // Reconcile on every cycle, including decisions and records that have no new delta.
+      // A startup-only snapshot leaves long-running normal/incognito sessions divergent.
+      const restored = await this.reconcileRemoteSnapshot(true);
+      pulledCount += restored.patients + restored.observations;
+
       // ----------------------------------------------------
       // STEP 2: PULL PHASE (Download delta changes)
       // ----------------------------------------------------
-      pulledCount = await this.pullRemoteChanges();
+      pulledCount += await this.pullRemoteChanges();
       await this.syncCrdtState();
 
       this.lastSyncedAt = new Date().toISOString();
@@ -635,6 +676,10 @@ export class SyncEngine {
     if (typeof window !== 'undefined') {
       this.onlineHandler = () => { if (!isSimulatedOffline()) schedule(0); };
       window.addEventListener('online', this.onlineHandler);
+      this.focusHandler = () => {
+        if (!isSimulatedOffline() && !this.isSyncing) schedule(0);
+      };
+      window.addEventListener('focus', this.focusHandler);
     }
   }
 
@@ -645,6 +690,8 @@ export class SyncEngine {
     this.stopSimulationListener = undefined;
     if (this.onlineHandler && typeof window !== 'undefined') window.removeEventListener('online', this.onlineHandler);
     this.onlineHandler = undefined;
+    if (this.focusHandler && typeof window !== 'undefined') window.removeEventListener('focus', this.focusHandler);
+    this.focusHandler = undefined;
   }
 
 }

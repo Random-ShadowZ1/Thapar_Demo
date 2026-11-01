@@ -290,7 +290,7 @@ test('Phase 3: Multi-Worker Bidirectional Replication, Delta Pull, and Isolation
     assert.strictEqual(resSyncB.success, true);
 
     // Worker B's conflicts store must now contain the conflict
-    const conflictsB = await dbWorkerB.conflicts.toArray();
+    const conflictsB = await dbWorkerB.conflicts.where('entityId').equals(testPatientId).toArray();
     assert.ok(conflictsB.length >= 1, 'Worker B must store explicit conflict');
     const conflict = conflictsB[0];
     assert.strictEqual(conflict.conflictingField, 'village');

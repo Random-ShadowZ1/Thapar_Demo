@@ -1,6 +1,7 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { seedMissingDemoRecords } from './seed/seedMissingDemo.js';
+import { seedMissingDemoConflict } from './seed/seedDemoConflict.js';
 import { connectDB, disconnectDB } from './config/db.js';
 
 async function bootstrap() {
@@ -10,6 +11,9 @@ async function bootstrap() {
   if (connected && env.SEED_DEMO_DATA) {
     if (!env.DEMO_MODE) throw new Error('SEED_DEMO_DATA requires DEMO_MODE=true.');
     await seedMissingDemoRecords();
+  }
+  if (connected && env.DEMO_MODE && (env.NODE_ENV === 'development' || env.SEED_DEMO_DATA)) {
+    await seedMissingDemoConflict();
   }
 
   const server = app.listen(env.PORT, '0.0.0.0', () => {

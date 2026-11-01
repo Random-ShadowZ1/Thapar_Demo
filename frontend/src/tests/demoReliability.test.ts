@@ -16,6 +16,7 @@ import { setSimulatedOffline } from '../offline/connectivity.js';
 import { SyncBridgeDatabase } from '../offline/db.js';
 import { SyncEngine } from '../offline/syncEngine.js';
 import { MetricsService } from '../features/metrics/metrics.service.js';
+import { FIXTURE_PATIENTS, FIXTURE_CONFLICT } from '../offline/fixtures.js';
 
 test('Durable operation accounting and concurrent CRDT edits', async t => {
   await db.open();
@@ -108,7 +109,8 @@ test('Durable operation accounting and concurrent CRDT edits', async t => {
     const serverHlc = { wallTimeMs: Date.now() + 10000, logicalCounter: 3, replicaId: 'server' };
     globalThis.fetch = async (input) => {
       const url = String(input); seen.push(url);
-      const data = url.includes('/sync/pull') ? { changes: [], nextCursor: '0', hasMore: false, serverHlc }
+      const data = url.includes('/sync/bootstrap') ? { patients: [], observations: [], conflicts: [], watermarkCursor: '0' }
+        : url.includes('/sync/pull') ? { changes: [], nextCursor: '0', hasMore: false, serverHlc }
         : url.includes('/counters/') ? { state: { counts: { other: 7 } } }
         : { state: { addSet: [{ element: 'Remote campaign', tag: 'remote-tag' }], removeSet: [] } };
       return new Response(JSON.stringify({ data }), { status: 200 });
@@ -121,6 +123,84 @@ test('Durable operation accounting and concurrent CRDT edits', async t => {
     assert.ok(HybridLogicalClock.compare(checkpoint, serverHlc) > 0);
     assert.ok(seen.some(url => url.includes('/counters/')) && seen.some(url => url.includes('/orsets/')));
     await isolated.delete();
+  });
+  await t.test('Separate browser replicas converge after snapshot repair without losing offline edits', async () => {
+    const normal = new SyncBridgeDatabase(`normal-${crypto.randomUUID()}`);
+    const incognito = new SyncBridgeDatabase(`incognito-${crypto.randomUUID()}`);
+    const patient = { ...FIXTURE_PATIENTS[0], syncStatus: 'synced' as const };
+    const deleted = { ...patient, patientId: 'deleted-server-patient', deletedAt: new Date().toISOString() };
+    await normal.patients.bulkPut([
+      patient,
+      { ...patient, patientId: 'old-test-record' },
+      { ...deleted, deletedAt: null },
+      { ...patient, patientId: 'other-clinic-record', clinicId: 'other-clinic' },
+    ]);
+    await normal.conflicts.put(FIXTURE_CONFLICT);
+    globalThis.fetch = async () => new Response(JSON.stringify({ data: {
+      patients: [patient, deleted], observations: [], conflicts: [{ ...FIXTURE_CONFLICT, status: 'resolved' }], watermarkCursor: '42',
+    } }));
+    await new SyncEngine(normal).bootstrapFromRemote();
+    await new SyncEngine(incognito).bootstrapFromRemote();
+    const active = (database: SyncBridgeDatabase) => database.patients.filter(record => record.clinicId === 'demo-clinic' && record.deletedAt === null).count();
+    assert.equal(await active(normal), await active(incognito));
+    assert.equal(await active(normal), 1);
+    assert.equal(await normal.patients.get('old-test-record'), undefined);
+    assert.ok(await normal.patients.get('other-clinic-record'));
+    assert.equal((await normal.conflicts.get(FIXTURE_CONFLICT.conflictId))!.status, 'resolved');
+    assert.equal(await normal.conflicts.count(), await incognito.conflicts.count());
+
+    await normal.patients.put({ ...patient, patientId: 'unsent-edit', syncStatus: 'pending' });
+    await new SyncEngine(normal).bootstrapFromRemote();
+    assert.ok(await normal.patients.get('unsent-edit'), 'Unsent local records must survive reconciliation');
+    globalThis.fetch = async () => new Response(JSON.stringify({ data: { patients: [], observations: [] } }));
+    await assert.rejects(new SyncEngine(normal).bootstrapFromRemote(), /Invalid recovery snapshot/);
+    assert.ok(await normal.patients.get(patient.patientId), 'Incomplete snapshots must not remove data');
+    await normal.delete();
+    await incognito.delete();
+  });
+  await t.test('Running replicas receive later snapshots and remote reviews without reloading', async () => {
+    const first = new SyncBridgeDatabase(`live-first-${crypto.randomUUID()}`);
+    const second = new SyncBridgeDatabase(`live-second-${crypto.randomUUID()}`);
+    const firstEngine = new SyncEngine(first);
+    const secondEngine = new SyncEngine(second);
+    let patient = { ...FIXTURE_PATIENTS[2], syncStatus: 'synced' as const };
+    let conflicts = [{ ...FIXTURE_CONFLICT }];
+    let snapshotRequests = 0;
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      const data = url.includes('/sync/bootstrap') ? (++snapshotRequests, { patients: [patient], observations: [], conflicts, watermarkCursor: '42' })
+        : url.includes('/sync/pull') ? { changes: [], nextCursor: '42', hasMore: false }
+        : url.includes('/counters/') ? { state: { counts: {} } }
+        : { state: { addSet: [], removeSet: [] } };
+      return new Response(JSON.stringify({ data }));
+    };
+    try {
+      for (const engine of [firstEngine, secondEngine]) assert.ok((await engine.triggerSync()).success);
+      assert.ok(await first.patients.get(patient.patientId), 'An open conflict on another worker must not hide the canonical patient');
+      await second.patients.update(patient.patientId, { phone: FIXTURE_CONFLICT.proposedValue as string, syncStatus: 'conflict' });
+      await second.pendingOperations.put({
+        operationId: FIXTURE_CONFLICT.operationId, entityId: patient.patientId, entityType: 'patient', kind: 'PATIENT_UPDATE',
+        deviceId: FIXTURE_CONFLICT.deviceId, clinicId: patient.clinicId, baseRevision: 1,
+        changes: { phone: FIXTURE_CONFLICT.proposedValue }, createdAtClient: new Date().toISOString(), status: 'conflict',
+      });
+      patient = { ...patient, phone: 'resolved-on-first-worker', revision: patient.revision + 1 };
+      conflicts = [{ ...FIXTURE_CONFLICT, status: 'resolved', resolvedValue: patient.phone }];
+      await first.patients.put({ ...patient, patientId: 'stale-after-startup' });
+      for (const engine of [firstEngine, secondEngine]) {
+        const result = await engine.triggerSync();
+        assert.ok(result.success, result.error);
+      }
+      assert.equal(snapshotRequests, 4, 'Every sync must reconcile, including long-running sessions');
+      assert.equal(await first.patients.get('stale-after-startup'), undefined);
+      assert.equal(await second.pendingOperations.get(FIXTURE_CONFLICT.operationId), undefined);
+      assert.equal((await second.operationLedger.get(FIXTURE_CONFLICT.operationId))!.acknowledged, true);
+      assert.deepEqual(await first.patients.get(patient.patientId), await second.patients.get(patient.patientId));
+      assert.equal((await second.conflicts.get(FIXTURE_CONFLICT.conflictId))!.status, 'resolved');
+      assert.equal((await second.syncMetadata.get('watermarkCursor'))!.value, '42');
+    } finally {
+      await first.delete();
+      await second.delete();
+    }
   });
   await t.test('Scheduler uses backoff, reconnects from simulated offline and removes listeners on stop', async child => {
     const delays: number[] = [];

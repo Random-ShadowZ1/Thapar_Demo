@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   AlertTriangle,
   Server,
@@ -10,11 +10,14 @@ import {
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/db.js';
-import { resolveConflict } from '../offline/repository.js';
+import { resolveConflict, refreshConflicts } from '../offline/repository.js';
 import type { LocalConflict } from '../offline/types.js';
 import type { ConflictResolutionChoice } from '@syncbridge/shared';
 
 export const ConflictsPage: React.FC = () => {
+  useEffect(() => {
+    void refreshConflicts().catch(error => console.warn('Conflict refresh failed:', error));
+  }, []);
   const conflicts = useLiveQuery(() => db.conflicts.reverse().toArray(), [], []);
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all');
   const [selectedResolutions, setSelectedResolutions] = useState<Record<string, ConflictResolutionChoice>>({});

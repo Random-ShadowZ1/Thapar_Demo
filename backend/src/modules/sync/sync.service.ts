@@ -681,6 +681,7 @@ export class SyncService {
     const currentSeq = await getCurrentSequence(clinicId);
     const patients = await PatientModel.find({ clinicId }).lean();
     const observations = await ObservationModel.find({ clinicId }).lean();
+    const conflicts = await ConflictModel.find({ clinicId }).lean();
 
     const formattedPatients = patients.map(formatPatient);
     const formattedObservations = observations.map(formatObservation);
@@ -691,6 +692,7 @@ export class SyncService {
       watermarkCursor: String(currentSeq),
       patients: formattedPatients,
       observations: formattedObservations,
+      conflicts: conflicts.map(formatConflict),
     };
   }
 }

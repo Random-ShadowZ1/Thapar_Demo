@@ -21,6 +21,7 @@ initializeDatabase()
     await initializeDeviceId();
     await seedLocalDatabaseWithFixtures();
     syncEngine.startPeriodicSync(30000);
+    await syncEngine.triggerSync();
   })
   .catch((err) => {
     console.error('Failed to initialize local offline database:', err);
