@@ -2,7 +2,7 @@ services:
   - type: web
     name: relaynova-demo
     runtime: node
-    branch: codex/render-deploy
+    branch: main
     region: singapore
     plan: free
     buildCommand: npm ci --include=dev && npm run build
